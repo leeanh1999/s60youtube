@@ -12,6 +12,16 @@ services:
       # Trai la cong mo tren NAS, phai la cong ben trong container (de nguyen).
       - "9080:8080"
 
+    # Chi NAS chip Rockchip (RK3566/RK3568/RK3588): cap khoi ma hoa phan cung
+    # cho container de video khong co H.264 duoc ma hoa bang MPP thay vi CPU.
+    # Bo chu thich 4 dong duoi. May khong co cac thiet bi nay ma van bat thi
+    # container KHONG khoi dong duoc. Trang Gioi thieu se ghi "Ma hoa video:
+    # Phan cung (Rockchip MPP)" neu dung duoc.
+    # devices:
+    #   - /dev/mpp_service
+    #   - /dev/rga
+    #   - /dev/dri
+
     volumes:
       # Giu cookie dang nhap cua tung may va file da chuyen ma qua cac lan
       # khoi dong lai. Cookie moi may nam trong ./data/devices.
@@ -46,6 +56,12 @@ services:
       # NAS chip ARM (Realtek RTD1296/RTD1619B) ma hoa rat cham.
       # Doi sang ultrafast de nhanh hon nhieu, doi lai file to hon mot chut.
       - FFMPEG_PRESET=ultrafast
+      # So tien trinh yt-dlp chay thuong truc: nap Python + yt-dlp mot lan thay
+      # vi moi lan mo video (~2 giay tren NAS ARM). Dat 0 de goi kieu cu.
+      # - YTDLP_WORKERS=2
+      # Luu ban trinh phat YouTube da phan tich (~4 MB moi ban) de lan sau khoi
+      # phan tich lai (~6 giay tren NAS ARM). Dat 0 de tat.
+      # - YTDLP_PLAYER_CACHE=1
       # yt-dlp cu se hong khi YouTube doi API; tu cap nhat luc khoi dong
       # (kem ca yt-dlp-ejs, bo giai cau do JavaScript cua YouTube).
       - YTDLP_AUTO_UPDATE=1

@@ -272,6 +272,36 @@ function makeSample(args, file) {
   check('bao xong ngay', again.status === 'done');
   check('van la file cu', again.file === remux.file);
 
+  console.log('7. Ma hoa phan cung hong: tu lam lai bang x264');
+  await media.detectHardware();
+  check(
+    'do phan cung xong, khong treo o "checking"',
+    ['off', 'failed', 'ready'].includes(media.hardwareStatus().state),
+    media.hardwareStatus().state
+  );
+  // "ffmpeg phan cung" gia: chinh node, gap tham so cua ffmpeg la thoat voi ma
+  // loi — giong h264_rkmpp hong giua chung (vd. container mat /dev/mpp_service).
+  media.forceHardwareForTest(process.execPath);
+  for (let i = 1; i <= 3; i += 1) {
+    const job = await waitFor(
+      media.startJob({
+        videoId: `TESThwfail${i}`,
+        profileId: 'belle',
+        sources: [`${base}/gop.mp4`],
+        duration: 2,
+      })
+    );
+    check(
+      `lan ${i}: van ma hoa xong, bang x264`,
+      job.status === 'done' && job.encoder === 'cpu',
+      `${job.status} ${job.encoder} ${job.error || ''}`
+    );
+    if (job.status === 'done') {
+      check(`lan ${i}: van ra Baseline`, /h264 \((Constrained )?Baseline\)/.test(streamInfo(job.file)));
+    }
+  }
+  check('hong 3 lan lien tiep thi thoi dung phan cung', media.hardwareStatus().state === 'failed');
+
   server.close();
   fs.rmSync(WORK, { recursive: true, force: true });
 

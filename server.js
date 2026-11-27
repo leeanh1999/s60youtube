@@ -1570,6 +1570,7 @@ app.get('/about', (req, res) => {
     res,
     render.aboutPage({
       ffmpegOk: media.isAvailable(),
+      hwEncode: media.hardwareStatus().state,
       cookieStatus: cookies.status(req.device),
       deviceCount: cookies.count(),
       address: `${req.headers.host || 'may-chu'}`,
@@ -1875,6 +1876,7 @@ function localAddresses() {
 setInterval(() => {
   media.cleanup();
   cookies.cleanup();
+  ytdlp.cleanupPlayerCache();
 }, 30 * 60 * 1000).unref();
 
 app.listen(config.PORT, config.HOST, () => {
@@ -1883,7 +1885,16 @@ app.listen(config.PORT, config.HOST, () => {
     `  ban    : ${config.BUILD_VERSION}${config.BUILD_DATE ? ` (${config.BUILD_DATE})` : ''}`
   );
   console.log(`  yt-dlp : ${ytdlp.version()}`);
+  ytdlp.warmup();
   console.log(`  ffmpeg : ${media.isAvailable() ? media.FFMPEG : 'chua co'}`);
+  media.detectHardware().then((ok) => {
+    const { state, error } = media.hardwareStatus();
+    console.log(
+      ok
+        ? '  ma hoa : phan cung Rockchip MPP (h264_rkmpp)'
+        : `  ma hoa : CPU (x264)${state === 'failed' ? ` — thu phan cung khong duoc: ${error}` : ''}`
+    );
+  });
   console.log(
     `  cookie : ${cookies.count()} may co cookie rieng` +
       `, cookie chung ${config.SHARED_COOKIES ? 'bat' : 'tat'}`

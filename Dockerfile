@@ -1,4 +1,33 @@
 # Anh chay tren NAS Synology (x86_64) lan cac may ARM64 nhu Raspberry Pi.
+
+# ---- ffmpeg co ma hoa phan cung Rockchip MPP (chi ban ARM64) ----
+# ffmpeg cua Alpine khong co h264_rkmpp. Ban "portable" cua jellyfin-ffmpeg co
+# (build voi --enable-rkmpp --enable-rkrga, MPP/RGA lien ket tinh), nhung lai
+# can glibc — gcompat cua Alpine thieu ham (fcntl64, __wmemcpy_chk). Nen lay
+# kem 5 file glibc loi tu Debian (dung danh sach ldd do tren NAS) va chay qua
+# trinh nap glibc rieng, khong dung toi thu vien cua Alpine.
+# Ban x86 bo qua buoc nay: thu muc rong, lib/media.js thay khong co thi dung x264.
+FROM debian:bookworm-slim AS hwffmpeg
+ARG TARGETARCH
+ARG JELLYFIN_FFMPEG=8.1.3-2
+RUN mkdir -p /opt/hwffmpeg \
+ && if [ "$TARGETARCH" = "arm64" ]; then \
+      apt-get update \
+   && apt-get install -y --no-install-recommends curl ca-certificates xz-utils \
+   && mkdir -p /tmp/jf /opt/hwffmpeg/bin /opt/hwffmpeg/lib \
+   && curl -fsSL "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v${JELLYFIN_FFMPEG}/jellyfin-ffmpeg_${JELLYFIN_FFMPEG}_portable_linuxarm64-gpl.tar.xz" \
+      | tar -xJ -C /tmp/jf \
+   && cp "$(find /tmp/jf -name ffmpeg -type f | head -1)" /opt/hwffmpeg/bin/ffmpeg \
+   && for f in ld-linux-aarch64.so.1 libc.so.6 libm.so.6 libdl.so.2 libpthread.so.0; do \
+        cp -L "/lib/aarch64-linux-gnu/$f" /opt/hwffmpeg/lib/; \
+      done \
+   && printf '#!/bin/sh\nexec /opt/hwffmpeg/lib/ld-linux-aarch64.so.1 --library-path /opt/hwffmpeg/lib /opt/hwffmpeg/bin/ffmpeg "$@"\n' \
+      > /opt/hwffmpeg/ffmpeg-hw \
+   && chmod +x /opt/hwffmpeg/ffmpeg-hw /opt/hwffmpeg/bin/ffmpeg \
+   && /opt/hwffmpeg/ffmpeg-hw -hide_banner -encoders | grep -q h264_rkmpp \
+   && rm -rf /tmp/jf /var/lib/apt/lists/*; \
+    fi
+
 FROM node:22-alpine
 
 # ffmpeg de chuyen ma, python3 + yt-dlp de lay luong, tini de nhan tin hieu dung.
@@ -23,8 +52,11 @@ ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     DATA_DIR=/data \
     FFMPEG_PATH=/usr/bin/ffmpeg \
+    HW_FFMPEG_PATH=/opt/hwffmpeg/ffmpeg-hw \
     BUILD_VERSION=${BUILD_VERSION} \
     BUILD_DATE=${BUILD_DATE}
+
+COPY --from=hwffmpeg /opt/hwffmpeg /opt/hwffmpeg
 
 WORKDIR /app
 
