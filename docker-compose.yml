@@ -21,6 +21,8 @@ services:
     #   - /dev/mpp_service
     #   - /dev/rga
     #   - /dev/dri
+    #   # Them dong nay va bien HW_SOC ben duoi de giai ma bang phan cung luon.
+    #   - /dev/dma_heap
 
     volumes:
       # Giu cookie dang nhap cua tung may va file da chuyen ma qua cac lan
@@ -56,6 +58,10 @@ services:
       # NAS chip ARM (Realtek RTD1296/RTD1619B) ma hoa rat cham.
       # Doi sang ultrafast de nhanh hon nhieu, doi lai file to hon mot chut.
       - FFMPEG_PRESET=ultrafast
+      # Giai ma bang phan cung (H.264, VP9) — chi NAS chip Rockchip, can them
+      # /dev/dma_heap o "devices". Dien ten chip, lay bang lenh tren NAS:
+      #   tr '\0' ' ' < /proc/device-tree/compatible
+      # - HW_SOC=rockchip,rk3566
       # So tien trinh yt-dlp chay thuong truc: nap Python + yt-dlp mot lan thay
       # vi moi lan mo video (~2 giay tren NAS ARM). Dat 0 de goi kieu cu.
       # - YTDLP_WORKERS=2

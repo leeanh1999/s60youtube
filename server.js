@@ -1255,6 +1255,8 @@ async function startConvertJob(videoId, profileId, auth) {
   // Ghep vo chua chi la chep du lieu, nhanh gap boi so voi ma hoa lai.
   // Chi khi YouTube khong con ban H.264/AAC nao moi phai ma hoa that.
   let copy = false;
+  // Codec cua luong hinh se phai giai ma — de chon bo giai ma phan cung.
+  let videoCodec = null;
 
   if (profile.audioOnly) {
     const audio = ytdlp.pickAudioOnly(info.formats) ||
@@ -1271,11 +1273,13 @@ async function startConvertJob(videoId, profileId, auth) {
       const progressive = ytdlp.pickProgressive(info.formats, profile.maxHeight);
       if (progressive) {
         sources.push(progressive.url);
+        videoCodec = progressive.vcodec;
       } else {
         const video = ytdlp.pickVideoOnly(info.formats, profile.maxHeight);
         const audio = ytdlp.pickAudioOnly(info.formats);
         if (!video || !audio) throw new Error('Không tìm thấy luồng hình/tiếng phù hợp.');
         sources.push(video.url, audio.url);
+        videoCodec = video.vcodec;
       }
     }
   }
@@ -1286,6 +1290,7 @@ async function startConvertJob(videoId, profileId, auth) {
     sources,
     duration: info.duration,
     copy,
+    videoCodec,
   });
   return { info, job };
 }
@@ -1571,6 +1576,7 @@ app.get('/about', (req, res) => {
     render.aboutPage({
       ffmpegOk: media.isAvailable(),
       hwEncode: media.hardwareStatus().state,
+      hwDecoders: media.hardwareStatus().decoders,
       cookieStatus: cookies.status(req.device),
       deviceCount: cookies.count(),
       address: `${req.headers.host || 'may-chu'}`,
@@ -1888,10 +1894,12 @@ app.listen(config.PORT, config.HOST, () => {
   ytdlp.warmup();
   console.log(`  ffmpeg : ${media.isAvailable() ? media.FFMPEG : 'chua co'}`);
   media.detectHardware().then((ok) => {
-    const { state, error } = media.hardwareStatus();
+    const { state, error, decoders } = media.hardwareStatus();
     console.log(
       ok
-        ? '  ma hoa : phan cung Rockchip MPP (h264_rkmpp)'
+        ? `  ma hoa : phan cung Rockchip MPP (h264_rkmpp), giai ma phan cung: ${
+            decoders.length ? decoders.join(', ') : 'khong (CPU giai ma)'
+          }`
         : `  ma hoa : CPU (x264)${state === 'failed' ? ` — thu phan cung khong duoc: ${error}` : ''}`
     );
   });

@@ -7,25 +7,33 @@
 # kem 5 file glibc loi tu Debian (dung danh sach ldd do tren NAS) va chay qua
 # trinh nap glibc rieng, khong dung toi thu vien cua Alpine.
 # Ban x86 bo qua buoc nay: thu muc rong, lib/media.js thay khong co thi dung x264.
+#
+# mpp-soc-shim.so: thu vien MPP doc /proc/device-tree/compatible de biet chip;
+# container thuong khong doc duoc nen MPP chi bat khoi H.264 cu, mat giai ma
+# VP9/HEVC. Shim doi rieng duong dan do sang file ten chip (xem
+# tools/mpp-soc-shim.c) — khoi phai noi long bao mat container.
 FROM debian:bookworm-slim AS hwffmpeg
 ARG TARGETARCH
 ARG JELLYFIN_FFMPEG=8.1.3-2
+COPY tools/mpp-soc-shim.c /tmp/mpp-soc-shim.c
 RUN mkdir -p /opt/hwffmpeg \
  && if [ "$TARGETARCH" = "arm64" ]; then \
       apt-get update \
-   && apt-get install -y --no-install-recommends curl ca-certificates xz-utils \
+   && apt-get install -y --no-install-recommends curl ca-certificates xz-utils gcc libc6-dev \
    && mkdir -p /tmp/jf /opt/hwffmpeg/bin /opt/hwffmpeg/lib \
+   && gcc -shared -fPIC -O2 -Wall -o /opt/hwffmpeg/lib/mpp-soc-shim.so /tmp/mpp-soc-shim.c \
    && curl -fsSL "https://github.com/jellyfin/jellyfin-ffmpeg/releases/download/v${JELLYFIN_FFMPEG}/jellyfin-ffmpeg_${JELLYFIN_FFMPEG}_portable_linuxarm64-gpl.tar.xz" \
       | tar -xJ -C /tmp/jf \
    && cp "$(find /tmp/jf -name ffmpeg -type f | head -1)" /opt/hwffmpeg/bin/ffmpeg \
    && for f in ld-linux-aarch64.so.1 libc.so.6 libm.so.6 libdl.so.2 libpthread.so.0; do \
         cp -L "/lib/aarch64-linux-gnu/$f" /opt/hwffmpeg/lib/; \
       done \
-   && printf '#!/bin/sh\nexec /opt/hwffmpeg/lib/ld-linux-aarch64.so.1 --library-path /opt/hwffmpeg/lib /opt/hwffmpeg/bin/ffmpeg "$@"\n' \
+   && printf '#!/bin/sh\nexec /opt/hwffmpeg/lib/ld-linux-aarch64.so.1 --library-path /opt/hwffmpeg/lib --preload /opt/hwffmpeg/lib/mpp-soc-shim.so /opt/hwffmpeg/bin/ffmpeg "$@"\n' \
       > /opt/hwffmpeg/ffmpeg-hw \
    && chmod +x /opt/hwffmpeg/ffmpeg-hw /opt/hwffmpeg/bin/ffmpeg \
    && /opt/hwffmpeg/ffmpeg-hw -hide_banner -encoders | grep -q h264_rkmpp \
-   && rm -rf /tmp/jf /var/lib/apt/lists/*; \
+   && /opt/hwffmpeg/ffmpeg-hw -hide_banner -decoders | grep -q vp9_rkmpp \
+   && rm -rf /tmp/jf /tmp/mpp-soc-shim.c /var/lib/apt/lists/*; \
     fi
 
 FROM node:22-alpine

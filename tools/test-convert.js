@@ -281,7 +281,9 @@ function makeSample(args, file) {
   );
   // "ffmpeg phan cung" gia: chinh node, gap tham so cua ffmpeg la thoat voi ma
   // loi — giong h264_rkmpp hong giua chung (vd. container mat /dev/mpp_service).
-  media.forceHardwareForTest(process.execPath);
+  // Co ca bo giai ma H.264 "phan cung" gia: job phai lui du hai bac — giai ma
+  // phan cung hong, roi chi ma hoa phan cung cung hong, roi moi toi x264.
+  media.forceHardwareForTest(process.execPath, ['h264_rkmpp']);
   for (let i = 1; i <= 3; i += 1) {
     const job = await waitFor(
       media.startJob({
@@ -289,11 +291,12 @@ function makeSample(args, file) {
         profileId: 'belle',
         sources: [`${base}/gop.mp4`],
         duration: 2,
+        videoCodec: 'avc1.64001e',
       })
     );
     check(
-      `lan ${i}: van ma hoa xong, bang x264`,
-      job.status === 'done' && job.encoder === 'cpu',
+      `lan ${i}: lui du hai bac, ma hoa xong bang x264`,
+      job.status === 'done' && job.encoder === 'cpu' && job.noHwDecode && job.noHw,
       `${job.status} ${job.encoder} ${job.error || ''}`
     );
     if (job.status === 'done') {
@@ -301,6 +304,13 @@ function makeSample(args, file) {
     }
   }
   check('hong 3 lan lien tiep thi thoi dung phan cung', media.hardwareStatus().state === 'failed');
+  // Bac "chi ma hoa phan cung" cung hong, tuc la loi khong rieng o bo giai ma:
+  // khong duoc tinh vao so lan giai ma hong.
+  check(
+    'khong vin vao loi ma hoa de tat bo giai ma',
+    media.hardwareStatus().decoders.includes('H.264'),
+    JSON.stringify(media.hardwareStatus().decoders)
+  );
 
   server.close();
   fs.rmSync(WORK, { recursive: true, force: true });
