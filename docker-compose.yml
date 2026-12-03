@@ -1,12 +1,10 @@
-# May chu Linux x86_64 chay Docker (vd. Intel i5-8500, 16 GB RAM, iGPU UHD 630).
-#   docker compose up -d
-# Muon tu build tren may chu thi bo dong "image" va bo chu thich dong "build".
-# NAS Synology / NAS ARM Rockchip: xem README, muc "Chay bang Docker tren NAS".
+# Portainer > Stacks > Add stack > Web editor: dan nguyen file nay vao.
+# May chu Linux x86_64 (vd. Intel i5-8500, 16 GB RAM, iGPU UHD 630).
+# Cap nhat ban moi: mo stack > Update the stack > bat "Re-pull image and redeploy".
 
 services:
   s60youtube:
     image: ghcr.io/leeanh1999/s60youtube:latest
-    # build: .
     container_name: s60youtube
     restart: unless-stopped
 
@@ -16,64 +14,48 @@ services:
 
     # iGPU Intel (Quick Sync): video khong co ban H.264 duoc giai ma + ma hoa
     # bang GPU (h264_vaapi) thay vi CPU. Kiem tra tren may chu: ls /dev/dri
-    # phai co renderD128. Khong co (iGPU bi tat trong BIOS khi cam card roi,
-    # hoac CPU dong F) thi xoa 2 dong duoi — neu khong container KHONG khoi
-    # dong duoc. Trang Gioi thieu ghi "Ma hoa video: Phan cung (Intel Quick
-    # Sync (VAAPI))" neu dung duoc.
+    # phai co renderD128. Khong co (iGPU bi tat trong BIOS, hoac CPU dong F)
+    # thi xoa 2 dong duoi — neu khong container KHONG khoi dong duoc.
     devices:
       - /dev/dri:/dev/dri
 
     volumes:
-      # Giu cookie dang nhap cua tung may va file da chuyen ma qua cac lan
-      # khoi dong lai. Cookie moi may nam trong ./data/devices.
-      - ./data:/data
+      # Portainer chay compose trong thu muc cua no, nen phai dung duong dan
+      # tuyet doi. Cookie tung may (devices/) va file da chuyen ma (cache/) nam day.
+      - /media/HDD-Storage/docker/s60youtube/data:/data
 
     environment:
       - TZ=Asia/Ho_Chi_Minh
       - YT_HL=vi
       - YT_GL=VN
-      # Moi may vao trang tu nap cookie cua chinh no. Bien nay noi ve cookie
-      # chung trong data/cookies.txt: 1 = may chua dang nhap van xem duoc bang
-      # tai khoan cua chu may (dung trong nha). Mo ra Internet cho nhieu nguoi
-      # thi dat 0 — luc do ai cung phai dang nhap bang tai khoan cua ho.
+      # 0 = may nao cung phai tu dang nhap bang tai khoan cua minh.
       - YT_SHARED_COOKIES=0
-      # Cookie cua mot may bao nhieu ngay khong dung thi xoa.
       - DEVICE_TTL_DAYS=45
-      # May da dang nhap thi trang chinh hien goi y rieng cua tai khoan do.
       - HOME_FEED=1
-      # Chay sau reverse proxy ma proxy khong gui X-Forwarded-Proto/Host thi
-      # dien dia chi cong khai vao day, de ma QR va trang /link ra dung dia chi.
-      # - PUBLIC_URL=https://youtube.nha-toi.vn
-      # Co reverse proxy dung truoc thi bat, de dem so lan nhap sai theo dung
-      # IP nguoi dung chu khong phai IP cua proxy.
-      # - TRUST_PROXY=1
-      # Tu choi han viec nop cookie khi trang /link khong di qua HTTPS.
-      # Bat khi da co chung chi — cookie la ca phien dang nhap Google.
-      # - REQUIRE_SECURE_LINK=1
-      # i5-8500 co 6 nhan: chuyen ma 3 video cung luc van du suc (ca khi GPU
-      # hong phai lui ve x264).
-      - MAX_JOBS=3
-      # Toc do x264 khi khong dung duoc GPU. CPU Intel doi moi de veryfast.
+      # So video chuyen ma cung luc; vua voi gioi han 3 CPU ben duoi.
+      - MAX_JOBS=2
+      # Toc do x264 khi khong dung duoc GPU.
       - FFMPEG_PRESET=veryfast
-      # Bo phan cung: auto (tu do), vaapi (Intel), rkmpp (Rockchip). Dat
-      # FFMPEG_HW=0 de luon dung x264.
+      # Ma hoa bang iGPU Intel. Dat FFMPEG_HW=0 de luon dung x264.
       - HW_ACCEL=vaapi
       # Node render cua iGPU. May co ca card roi thi co the la renderD129.
       # - VAAPI_DEVICE=/dev/dri/renderD128
-      # Ep driver VAAPI neu tu do sai (iHD cho i5-8500, i965 cho chip truoc 2015).
+      # Ep driver VAAPI neu tu do sai (iHD cho i5-8500).
       # - LIBVA_DRIVER_NAME=iHD
-      # So tien trinh yt-dlp chay thuong truc: nap Python + yt-dlp mot lan thay
-      # vi moi lan mo video. Moi tien trinh vai chuc MB RAM, 16 GB thua suc.
-      - YTDLP_WORKERS=4
-      # Luu ban trinh phat YouTube da phan tich (~4 MB moi ban) de lan sau khoi
-      # phan tich lai. Dat 0 de tat.
-      # - YTDLP_PLAYER_CACHE=1
-      # yt-dlp cu se hong khi YouTube doi API; tu cap nhat luc khoi dong
-      # (kem ca yt-dlp-ejs, bo giai cau do JavaScript cua YouTube).
+      - YTDLP_WORKERS=2
+      - YTDLP_PLAYER_CACHE=1
+      # Tu cap nhat yt-dlp (kem yt-dlp-ejs) moi lan khoi dong container.
       - YTDLP_AUTO_UPDATE=1
-      # Bo giai JavaScript da co san trong anh. Neu no cu hon ban yt-dlp dang
-      # chay thi yt-dlp tai ban dung tu GitHub. Dat 0 de cam han viec tai do.
-      # - YTDLP_REMOTE_EJS=0
+      # Chay sau reverse proxy:
+      # - PUBLIC_URL=https://youtube.nha-toi.vn
+      # - TRUST_PROXY=1
+      # - REQUIRE_SECURE_LINK=1
+
+    deploy:
+      resources:
+        limits:
+          memory: 2G
+          cpus: "3.0"
 
     healthcheck:
       # Kiem tra ben trong container nen van la 8080, khong doi theo cong ngoai.

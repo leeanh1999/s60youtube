@@ -36,22 +36,19 @@ python -m pip install --upgrade yt-dlp yt-dlp-ejs
 File [`docker-compose.yml`](docker-compose.yml) trong repo đang viết sẵn cho máy
 chủ Linux x86_64 có iGPU Intel (thử cho i5-8500, 16 GB RAM, UHD 630).
 
-1. Cài Docker Engine + plugin compose (Ubuntu/Debian: `curl -fsSL https://get.docker.com | sh`).
+1. Cài Docker Engine và Portainer.
 2. Kiểm tra iGPU: `ls /dev/dri` phải có `renderD128`. Không có thì bật iGPU
    trong BIOS (máy cắm card rời hay tắt nó), hoặc xoá mục `devices` trong file
    compose — lúc đó mã hoá bằng CPU.
-3. Chạy:
-
-   ```bash
-   mkdir -p ~/s60youtube && cd ~/s60youtube
-   curl -O https://raw.githubusercontent.com/leeanh1999/s60youtube/main/docker-compose.yml
-   curl -O https://raw.githubusercontent.com/leeanh1999/s60youtube/main/deploy.sh
-   chmod +x deploy.sh && ./deploy.sh
-   ```
-
-4. Kiểm tra GPU đã vào container: `docker exec s60youtube vainfo` phải liệt kê
-   `VAProfileH264ConstrainedBaseline` với `VAEntrypointEncSlice`. Log khởi động
-   (`docker logs s60youtube`) có dòng `ma hoa : phan cung Intel Quick Sync (VAAPI)`,
+3. Tạo thư mục dữ liệu, ví dụ `/media/HDD-Storage/docker/s60youtube/data`, và
+   sửa dòng `volumes` trong file compose cho khớp. Portainer chạy compose trong
+   thư mục riêng của nó nên phải dùng đường dẫn tuyệt đối, không dùng `./data`.
+4. Portainer → **Stacks** → **Add stack** → **Web editor**, đặt tên `s60youtube`,
+   dán nội dung [`docker-compose.yml`](docker-compose.yml) → **Deploy the stack**.
+5. Kiểm tra GPU đã vào container: Portainer → container `s60youtube` →
+   **Console** → gõ `vainfo` (hoặc SSH: `docker exec s60youtube vainfo`), phải
+   liệt kê `VAProfileH264ConstrainedBaseline` với `VAEntrypointEncSlice`. Mục
+   **Logs** của container có dòng `ma hoa : phan cung Intel Quick Sync (VAAPI)`,
    và trang **Giới thiệu** trên máy Nokia ghi *Mã hoá video: Phần cứng*.
 
 Khác với cấu hình NAS:
@@ -60,17 +57,16 @@ Khác với cấu hình NAS:
 | --- | --- | --- | --- |
 | `devices` | (trống / Rockchip) | `/dev/dri:/dev/dri` | Cho container dùng iGPU |
 | `HW_ACCEL` | `auto` | `vaapi` | Mã hoá `h264_vaapi`, giải mã H.264/VP9 trên GPU |
-| `MAX_JOBS` | `1` | `3` | 6 nhân, đủ sức chạy 3 việc chuyển mã cùng lúc |
+| `MAX_JOBS` | `1` | `2` | Vừa với giới hạn 3 CPU trong `deploy.resources` |
 | `FFMPEG_PRESET` | `ultrafast` | `veryfast` | Chỉ dùng khi phải lùi về x264 |
-| `YTDLP_WORKERS` | `2` | `4` | Nhiều người mở video cùng lúc không phải xếp hàng |
+| `deploy.resources` | (không) | 2 GB RAM, 3 CPU | Không để chuyển mã chiếm hết máy chủ |
 
 Video chỉ có AV1 thì iGPU đời 8 không giải mã được: CPU giải mã, GPU vẫn mã
 hoá. GPU hỏng giữa chừng thì job tự làm lại bằng x264, hỏng 3 lần liên tiếp thì
 thôi dùng GPU tới lần khởi động sau.
 
-Cập nhật bản mới: `./deploy.sh` (tự `pull`, dựng lại container, kiểm tra
-`/api/hello`, xoá ảnh cũ, chép `S60Tube.jad/.jar` vào `./symbian` — đổi bằng
-`APP_DIR=...`, để trống `APP_DIR=` thì bỏ qua).
+Cập nhật bản mới: Portainer → **Stacks** → `s60youtube` → **Update the stack**,
+bật **Re-pull image and redeploy**. Dữ liệu trong thư mục `volumes` giữ nguyên.
 
 ## Chạy bằng Docker trên NAS Synology
 
