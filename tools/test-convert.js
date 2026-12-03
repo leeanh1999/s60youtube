@@ -283,7 +283,7 @@ function makeSample(args, file) {
   // loi — giong h264_rkmpp hong giua chung (vd. container mat /dev/mpp_service).
   // Co ca bo giai ma H.264 "phan cung" gia: job phai lui du hai bac — giai ma
   // phan cung hong, roi chi ma hoa phan cung cung hong, roi moi toi x264.
-  media.forceHardwareForTest(process.execPath, ['h264_rkmpp']);
+  media.forceHardwareForTest(process.execPath, ['H.264']);
   for (let i = 1; i <= 3; i += 1) {
     const job = await waitFor(
       media.startJob({

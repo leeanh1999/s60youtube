@@ -1,5 +1,7 @@
-# Dan nguyen file nay vao Container Manager > Du an (Project) tren Synology.
-# Muon tu build tren NAS thi bo dong "image" va bo chu thich dong "build".
+# May chu Linux x86_64 chay Docker (vd. Intel i5-8500, 16 GB RAM, iGPU UHD 630).
+#   docker compose up -d
+# Muon tu build tren may chu thi bo dong "image" va bo chu thich dong "build".
+# NAS Synology / NAS ARM Rockchip: xem README, muc "Chay bang Docker tren NAS".
 
 services:
   s60youtube:
@@ -9,20 +11,17 @@ services:
     restart: unless-stopped
 
     ports:
-      # Trai la cong mo tren NAS, phai la cong ben trong container (de nguyen).
+      # Trai la cong mo tren may chu, phai la cong ben trong container (de nguyen).
       - "9080:8080"
 
-    # Chi NAS chip Rockchip (RK3566/RK3568/RK3588): cap khoi ma hoa phan cung
-    # cho container de video khong co H.264 duoc ma hoa bang MPP thay vi CPU.
-    # Bo chu thich 4 dong duoi. May khong co cac thiet bi nay ma van bat thi
-    # container KHONG khoi dong duoc. Trang Gioi thieu se ghi "Ma hoa video:
-    # Phan cung (Rockchip MPP)" neu dung duoc.
-    # devices:
-    #   - /dev/mpp_service
-    #   - /dev/rga
-    #   - /dev/dri
-    #   # Them dong nay va bien HW_SOC ben duoi de giai ma bang phan cung luon.
-    #   - /dev/dma_heap
+    # iGPU Intel (Quick Sync): video khong co ban H.264 duoc giai ma + ma hoa
+    # bang GPU (h264_vaapi) thay vi CPU. Kiem tra tren may chu: ls /dev/dri
+    # phai co renderD128. Khong co (iGPU bi tat trong BIOS khi cam card roi,
+    # hoac CPU dong F) thi xoa 2 dong duoi — neu khong container KHONG khoi
+    # dong duoc. Trang Gioi thieu ghi "Ma hoa video: Phan cung (Intel Quick
+    # Sync (VAAPI))" neu dung duoc.
+    devices:
+      - /dev/dri:/dev/dri
 
     volumes:
       # Giu cookie dang nhap cua tung may va file da chuyen ma qua cac lan
@@ -41,8 +40,6 @@ services:
       # Cookie cua mot may bao nhieu ngay khong dung thi xoa.
       - DEVICE_TTL_DAYS=45
       # May da dang nhap thi trang chinh hien goi y rieng cua tai khoan do.
-      # Moi lan lay phai goi yt-dlp (chung 2 giay, co dem 10 phut cho tung may).
-      # NAS qua yeu thi dat 0, luc do trang chinh chi con danh sach chu de.
       - HOME_FEED=1
       # Chay sau reverse proxy ma proxy khong gui X-Forwarded-Proto/Host thi
       # dien dia chi cong khai vao day, de ma QR va trang /link ra dung dia chi.
@@ -53,27 +50,29 @@ services:
       # Tu choi han viec nop cookie khi trang /link khong di qua HTTPS.
       # Bat khi da co chung chi — cookie la ca phien dang nhap Google.
       # - REQUIRE_SECURE_LINK=1
-      # NAS thuong yeu CPU, chuyen ma mot video mot luc la vua.
-      - MAX_JOBS=1
-      # NAS chip ARM (Realtek RTD1296/RTD1619B) ma hoa rat cham.
-      # Doi sang ultrafast de nhanh hon nhieu, doi lai file to hon mot chut.
-      - FFMPEG_PRESET=ultrafast
-      # Giai ma bang phan cung (H.264, VP9) — chi NAS chip Rockchip, can them
-      # /dev/dma_heap o "devices". Dien ten chip, lay bang lenh tren NAS:
-      #   tr '\0' ' ' < /proc/device-tree/compatible
-      # - HW_SOC=rockchip,rk3566
+      # i5-8500 co 6 nhan: chuyen ma 3 video cung luc van du suc (ca khi GPU
+      # hong phai lui ve x264).
+      - MAX_JOBS=3
+      # Toc do x264 khi khong dung duoc GPU. CPU Intel doi moi de veryfast.
+      - FFMPEG_PRESET=veryfast
+      # Bo phan cung: auto (tu do), vaapi (Intel), rkmpp (Rockchip). Dat
+      # FFMPEG_HW=0 de luon dung x264.
+      - HW_ACCEL=vaapi
+      # Node render cua iGPU. May co ca card roi thi co the la renderD129.
+      # - VAAPI_DEVICE=/dev/dri/renderD128
+      # Ep driver VAAPI neu tu do sai (iHD cho i5-8500, i965 cho chip truoc 2015).
+      # - LIBVA_DRIVER_NAME=iHD
       # So tien trinh yt-dlp chay thuong truc: nap Python + yt-dlp mot lan thay
-      # vi moi lan mo video (~2 giay tren NAS ARM). Dat 0 de goi kieu cu.
-      # - YTDLP_WORKERS=2
+      # vi moi lan mo video. Moi tien trinh vai chuc MB RAM, 16 GB thua suc.
+      - YTDLP_WORKERS=4
       # Luu ban trinh phat YouTube da phan tich (~4 MB moi ban) de lan sau khoi
-      # phan tich lai (~6 giay tren NAS ARM). Dat 0 de tat.
+      # phan tich lai. Dat 0 de tat.
       # - YTDLP_PLAYER_CACHE=1
       # yt-dlp cu se hong khi YouTube doi API; tu cap nhat luc khoi dong
       # (kem ca yt-dlp-ejs, bo giai cau do JavaScript cua YouTube).
       - YTDLP_AUTO_UPDATE=1
       # Bo giai JavaScript da co san trong anh. Neu no cu hon ban yt-dlp dang
-      # chay thi yt-dlp tai ban dung tu GitHub. Dat 0 de cam han viec tai do —
-      # luc do NAS khong ra duoc Internet van chay, nhung phai chiu ban co san.
+      # chay thi yt-dlp tai ban dung tu GitHub. Dat 0 de cam han viec tai do.
       # - YTDLP_REMOTE_EJS=0
 
     healthcheck:

@@ -1576,6 +1576,7 @@ app.get('/about', (req, res) => {
     render.aboutPage({
       ffmpegOk: media.isAvailable(),
       hwEncode: media.hardwareStatus().state,
+      hwLabel: media.hardwareStatus().label,
       hwDecoders: media.hardwareStatus().decoders,
       cookieStatus: cookies.status(req.device),
       deviceCount: cookies.count(),
@@ -1894,10 +1895,10 @@ app.listen(config.PORT, config.HOST, () => {
   ytdlp.warmup();
   console.log(`  ffmpeg : ${media.isAvailable() ? media.FFMPEG : 'chua co'}`);
   media.detectHardware().then((ok) => {
-    const { state, error, decoders } = media.hardwareStatus();
+    const { state, error, label, decoders } = media.hardwareStatus();
     console.log(
       ok
-        ? `  ma hoa : phan cung Rockchip MPP (h264_rkmpp), giai ma phan cung: ${
+        ? `  ma hoa : phan cung ${label}, giai ma phan cung: ${
             decoders.length ? decoders.join(', ') : 'khong (CPU giai ma)'
           }`
         : `  ma hoa : CPU (x264)${state === 'failed' ? ` — thu phan cung khong duoc: ${error}` : ''}`

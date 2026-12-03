@@ -31,7 +31,54 @@ npm install
 python -m pip install --upgrade yt-dlp yt-dlp-ejs
 ```
 
+## Chạy bằng Docker trên máy chủ Linux (Intel, vd. i5-8500)
+
+File [`docker-compose.yml`](docker-compose.yml) trong repo đang viết sẵn cho máy
+chủ Linux x86_64 có iGPU Intel (thử cho i5-8500, 16 GB RAM, UHD 630).
+
+1. Cài Docker Engine + plugin compose (Ubuntu/Debian: `curl -fsSL https://get.docker.com | sh`).
+2. Kiểm tra iGPU: `ls /dev/dri` phải có `renderD128`. Không có thì bật iGPU
+   trong BIOS (máy cắm card rời hay tắt nó), hoặc xoá mục `devices` trong file
+   compose — lúc đó mã hoá bằng CPU.
+3. Chạy:
+
+   ```bash
+   mkdir -p ~/s60youtube && cd ~/s60youtube
+   curl -O https://raw.githubusercontent.com/leeanh1999/s60youtube/main/docker-compose.yml
+   curl -O https://raw.githubusercontent.com/leeanh1999/s60youtube/main/deploy.sh
+   chmod +x deploy.sh && ./deploy.sh
+   ```
+
+4. Kiểm tra GPU đã vào container: `docker exec s60youtube vainfo` phải liệt kê
+   `VAProfileH264ConstrainedBaseline` với `VAEntrypointEncSlice`. Log khởi động
+   (`docker logs s60youtube`) có dòng `ma hoa : phan cung Intel Quick Sync (VAAPI)`,
+   và trang **Giới thiệu** trên máy Nokia ghi *Mã hoá video: Phần cứng*.
+
+Khác với cấu hình NAS:
+
+| Biến | NAS ARM | i5-8500 | Vì sao |
+| --- | --- | --- | --- |
+| `devices` | (trống / Rockchip) | `/dev/dri:/dev/dri` | Cho container dùng iGPU |
+| `HW_ACCEL` | `auto` | `vaapi` | Mã hoá `h264_vaapi`, giải mã H.264/VP9 trên GPU |
+| `MAX_JOBS` | `1` | `3` | 6 nhân, đủ sức chạy 3 việc chuyển mã cùng lúc |
+| `FFMPEG_PRESET` | `ultrafast` | `veryfast` | Chỉ dùng khi phải lùi về x264 |
+| `YTDLP_WORKERS` | `2` | `4` | Nhiều người mở video cùng lúc không phải xếp hàng |
+
+Video chỉ có AV1 thì iGPU đời 8 không giải mã được: CPU giải mã, GPU vẫn mã
+hoá. GPU hỏng giữa chừng thì job tự làm lại bằng x264, hỏng 3 lần liên tiếp thì
+thôi dùng GPU tới lần khởi động sau.
+
+Cập nhật bản mới: `./deploy.sh` (tự `pull`, dựng lại container, kiểm tra
+`/api/hello`, xoá ảnh cũ, chép `S60Tube.jad/.jar` vào `./symbian` — đổi bằng
+`APP_DIR=...`, để trống `APP_DIR=` thì bỏ qua).
+
 ## Chạy bằng Docker trên NAS Synology
+
+> File `docker-compose.yml` hiện viết cho máy chủ Intel. Dán lên NAS thì xoá mục
+> `devices` (trừ NAS Rockchip — xem dưới), đặt `HW_ACCEL=auto`, `MAX_JOBS=1`,
+> `FFMPEG_PRESET=ultrafast`, `YTDLP_WORKERS=2`. NAS Rockchip (RK3566/RK3568/RK3588)
+> cấp `/dev/mpp_service`, `/dev/rga`, `/dev/dri`, `/dev/dma_heap` và đặt
+> `HW_SOC=rockchip,rk3566` (lấy bằng `tr '\0' ' ' < /proc/device-tree/compatible`).
 
 Đây là chỗ chạy hợp nhất: NAS bật 24/7, nằm sẵn trong mạng LAN, và giữ được HTTP
 thường mà máy Symbian cần. Ảnh dựng sẵn cho cả `amd64` (Synology chạy Intel) lẫn
@@ -275,7 +322,7 @@ Vài điều nên biết khi đã mở cổng:
   nhập sai bị giữ lại nửa giây, sai quá 10 lần từ một địa chỉ IP là nghỉ 10
   phút. Người cầm mã đúng thì không bao giờ bị chặn.
 - Máy chủ chạy yt-dlp riêng cho từng tài khoản nên đông người là nặng máy. Cứ
-  để `MAX_JOBS=1` trên NAS.
+  để `MAX_JOBS=1` trên NAS (máy chủ i5-8500 để `3`).
 - Cookie của mỗi máy nằm ở `data/devices/<mã>.txt`. Đó là phiên đăng nhập Google
   của người ta — sao lưu hay chia sẻ thư mục `data` là lộ hết.
 
@@ -785,7 +832,13 @@ Biến môi trường:
 | `PAGE_SIZE` | `12` | Số kết quả mỗi trang, cũng là số video gợi ý ở trang chính |
 | `HOME_FEED` | `1` | Đặt `0` để trang chính không lấy gợi ý riêng nữa |
 | `MAX_JOBS` | `1` | Số video chuyển mã cùng lúc |
-| `FFMPEG_PRESET` | `veryfast` | Tốc độ mã hoá x264; chỉ dùng khi video không có bản H.264 nào |
+| `FFMPEG_PRESET` | `veryfast` | Tốc độ mã hoá x264; chỉ dùng khi video không có bản H.264 nào và không có phần cứng |
+| `FFMPEG_HW` | `1` | Đặt `0` để luôn mã hoá bằng x264 |
+| `HW_ACCEL` | `auto` | Bộ mã hoá phần cứng: `auto` (thử Rockchip MPP rồi Intel VAAPI), `rkmpp`, `vaapi` |
+| `VAAPI_DEVICE` | `/dev/dri/renderD128` | Node render của iGPU Intel |
+| `FFMPEG_HW_DECODE` | `1` | Đặt `0` để chỉ mã hoá bằng phần cứng, giải mã vẫn để CPU |
+| `HW_SOC` | trống | Tên chip Rockchip để giải mã bằng MPP, vd. `rockchip,rk3566` |
+| `YTDLP_WORKERS` | `2` | Số tiến trình yt-dlp chạy thường trực |
 | `YT_COOKIES_FILE` | `<DATA_DIR>/cookies.txt` | Cookie chung cho máy chưa tự đăng nhập |
 | `YT_COOKIES_BROWSER` | trống | Đọc cookie chung thẳng từ trình duyệt |
 | `YT_SHARED_COOKIES` | `1` | Đặt `0` để bắt mọi máy phải tự nạp cookie của mình |

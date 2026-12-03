@@ -1,4 +1,5 @@
-# Anh chay tren NAS Synology (x86_64) lan cac may ARM64 nhu Raspberry Pi.
+# Anh chay tren may chu Linux x86_64 (vd. i5-8500 co iGPU Intel), NAS Synology
+# lan cac may ARM64 nhu Raspberry Pi / NAS Rockchip.
 
 # ---- ffmpeg co ma hoa phan cung Rockchip MPP (chi ban ARM64) ----
 # ffmpeg cua Alpine khong co h264_rkmpp. Ban "portable" cua jellyfin-ffmpeg co
@@ -49,6 +50,15 @@ RUN apk add --no-cache \
       tini \
       ca-certificates \
  && pip install --no-cache-dir --break-system-packages --upgrade yt-dlp yt-dlp-ejs
+
+# Ban amd64: driver VAAPI cho iGPU Intel (Quick Sync) de ffmpeg cua Alpine dung
+# h264_vaapi va giai ma H.264/VP9 tren GPU. iHD (intel-media-driver) cho
+# Broadwell tro ve sau (vd. i5-8500 / UHD 630), i965 cho chip cu hon. vainfo
+# (libva-utils) de kiem tra: docker exec s60youtube vainfo
+# May khong cap /dev/dri cho container thi lib/media.js tu dung x264.
+RUN if [ "$(apk --print-arch)" = "x86_64" ]; then \
+      apk add --no-cache intel-media-driver libva-intel-driver libva-utils; \
+    fi
 
 # CI truyen vao de trang Gioi thieu bao duoc dang chay ban nao —
 # co the doi chieu sau khi cap nhat tren NAS.
