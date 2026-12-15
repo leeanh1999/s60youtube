@@ -29,8 +29,6 @@ final class PlayerCanvas extends Canvas implements Runnable, PlayerListener, Com
     private static final long STEP_US = 10000000L;
     private static final long HIDE_MS = 4000;
     private static final int BAR = 0x1b1d21;
-    /** Giu den man hinh: goi lai Lights.keepOn() moi LIGHT_EVERY_MS. */
-    private static final long LIGHT_EVERY_MS = 5000;
     /**
      * E72: start() xong van dung hinh, nguoi dung phai tam dung roi bam phat lai
      * moi chay. Thoi gian phim dung yen lau hon STUCK_MS (khong phai dang dem)
@@ -59,7 +57,6 @@ final class PlayerCanvas extends Canvas implements Runnable, PlayerListener, Com
      */
     private volatile boolean ready;
     private long openedAt;
-    private long lightAt;
     private volatile boolean buffering;
     private long lastMediaTime = -1;
     private long stuckSince;
@@ -158,7 +155,6 @@ final class PlayerCanvas extends Canvas implements Runnable, PlayerListener, Com
             } catch (InterruptedException e) {
                 return;
             }
-            keepLight();
             watchStuck();
             if (!ready) {
                 // Dang dem: ve lai so giay da cho.
@@ -180,22 +176,6 @@ final class PlayerCanvas extends Canvas implements Runnable, PlayerListener, Com
                 }
             }
         }
-    }
-
-    /**
-     * May tu tat den sau vai chuc giay khong bam phim, ke ca luc dang xem phim
-     * hay dang dem. Dung tam thi de may tat den nhu thuong.
-     */
-    private void keepLight() {
-        if (ready && !playing()) {
-            return;
-        }
-        long now = System.currentTimeMillis();
-        if (now - lightAt < LIGHT_EVERY_MS) {
-            return;
-        }
-        lightAt = now;
-        Lights.keepOn();
     }
 
     /** Phim bao dang phat ma thoi gian dung yen (khong phai dang dem): dung roi phat lai. */

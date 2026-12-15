@@ -427,7 +427,7 @@ public class S60Tube extends MIDlet
                 boolean lite = Device.LITE && hasProfile(rows, LITE_PROFILE);
                 if (lite) {
                     page.add(Item.of(Item.BUTTON, "Xem bản nhẹ cho máy này").icon(Ui.ICON_PLAY)
-                            .sub("Máy chủ đã bắt đầu chuẩn bị, xong là phát luôn")
+                            .sub("Máy chủ đã bắt đầu chuẩn bị, xong là mở RealPlayer")
                             .act("convert", id + "\t" + LITE_PROFILE + "\t" + title));
                 }
                 boolean first = !lite;
@@ -437,10 +437,7 @@ public class S60Tube extends MIDlet
                     if ("C".equals(row[0])) {
                         String height = Api.field(row, 1);
                         String label = "0".equals(height) || height.length() == 0 ? "Xem" : "Xem " + height + "p";
-                        Item inApp = addPlayButtons(page, label, Api.field(row, 2), title, first);
-                        if (lite) {
-                            inApp.sub("Có thể đen hình, giật trên máy này");
-                        }
+                        addPlayButtons(page, label, Api.field(row, 2), title, first);
                         first = false;
                     } else if ("A".equals(row[0])) {
                         String path = Api.field(row, 1);
@@ -502,20 +499,37 @@ public class S60Tube extends MIDlet
     // ---------- phat ----------
 
     /**
-     * Hai nut canh nhau: phat trong app (nut do neu la muc chinh) va mo trinh
-     * duyet. Tra ve nut phat trong app.
+     * Hai nut canh nhau. May thuong: phat trong app (nut do neu la muc chinh) va
+     * mo trinh duyet. May S60 doi cu (E72): MMAPI cua no phat phim khong noi, con
+     * trinh duyet khong co the <video> — nut chinh la RealPlayer, phat trong app
+     * lui xuong lam duong du phong.
      */
-    private static Item addPlayButtons(Page page, String label, String path, String title, boolean primary) {
-        Item inApp = page.add(Item.of(primary ? Item.BUTTON : Item.OPTION, label + " trong app").icon(Ui.ICON_PLAY)
+    private static void addPlayButtons(Page page, String label, String path, String title, boolean primary) {
+        int first = primary ? Item.BUTTON : Item.OPTION;
+        if (Device.LITE) {
+            page.add(Item.of(first, label + " bằng RealPlayer").icon(Ui.ICON_PLAY)
+                    .act("play", "rp\t" + path + "\t" + title));
+            page.add(Item.of(Item.OPTION, label + " trong app").icon(Ui.ICON_PLAY)
+                    .sub("Có thể đen hình, giật trên máy này").act("play", "app\t" + path + "\t" + title));
+            return;
+        }
+        page.add(Item.of(first, label + " trong app").icon(Ui.ICON_PLAY)
                 .act("play", "app\t" + path + "\t" + title));
         page.add(Item.of(Item.OPTION, label + " bằng trình duyệt").icon(Ui.ICON_BROWSER)
                 .sub("Khi phát trong app bị lỗi").act("play", "web\t" + path + "\t" + title));
-        return inApp;
     }
 
-    private void play(boolean inApp, String path, String title) {
+    /** mode: "app" trong app, "web" trang co the <video>, "rp" RealPlayer (qua file .ram). */
+    private void play(String mode, String path, String title) {
         Page from = current();
-        if (inApp) {
+        if ("rp".equals(mode)) {
+            // May chu tra file .ram (chi chua dia chi HTTP cua phim): trinh duyet
+            // giao no cho RealPlayer, RealPlayer tu tai dan va phat.
+            Audio.stopAll();
+            open(from, Settings.server + "/app/play.ram?s=" + Api.encode(path), "RealPlayer");
+            return;
+        }
+        if ("app".equals(mode)) {
             // Hai trinh phat cung luc thi may thuong khong mo noi cai thu hai.
             Audio.stopAll();
             lastPage = from;
@@ -524,10 +538,14 @@ public class S60Tube extends MIDlet
         }
         // Dua thang file .mp4 thi Symbian tai het ve roi moi mo; trang co the
         // <video> cua may chu thi trinh duyet xem online duoc (xem /app/play).
-        String url = Settings.server + "/app/play?s=" + Api.encode(path) + "&t=" + Api.encode(title);
+        open(from, Settings.server + "/app/play?s=" + Api.encode(path) + "&t=" + Api.encode(title), "trình duyệt");
+    }
+
+    /** Giao dia chi cho may mo ngoai app (trinh duyet, RealPlayer). */
+    private void open(Page from, String url, String what) {
         try {
             if (platformRequest(url)) {
-                from.showToast("Đóng app để máy mở trình duyệt và phát.", Item.TONE_WARN);
+                from.showToast("Đóng app để máy mở " + what + " và phát.", Item.TONE_WARN);
             }
         } catch (Exception e) {
             from.showToast("Máy không mở được địa chỉ này:\n" + url + "\n" + e, Item.TONE_ERR);
@@ -661,7 +679,7 @@ public class S60Tube extends MIDlet
                             // luon neu van dang dung o trang cho. Quay lai la ve
                             // trang nay, con nut de phat lai.
                             if (LITE_PROFILE.equals(profile) && current() == page) {
-                                play(true, path, title);
+                                play("rp", path, title);
                             }
                             return;
                         }
@@ -867,7 +885,7 @@ public class S60Tube extends MIDlet
         } else if ("play".equals(a)) {
             int x = v.indexOf('\t');
             int y = v.indexOf('\t', x + 1);
-            play("app".equals(v.substring(0, x)), v.substring(x + 1, y), v.substring(y + 1));
+            play(v.substring(0, x), v.substring(x + 1, y), v.substring(y + 1));
         } else if ("convert".equals(a)) {
             int x = v.indexOf('\t');
             int y = v.indexOf('\t', x + 1);

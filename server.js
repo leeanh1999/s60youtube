@@ -1009,7 +1009,9 @@ async function serveRemuxed(req, res, id, format, index) {
 // khong co :formatId thi tu chon luong hop voi Belle. Duong dan on dinh nhu vay
 // thi trinh phat mo lai duoc sau khi thong tin video het han trong bo nho dem.
 app.all('/stream/:id{/:formatId}', async (req, res) => {
-  const { id, formatId } = req.params;
+  const { id } = req.params;
+  // Duoi .mp4 chi de RealPlayer nhan dinh dang (xem /app/play.ram).
+  const formatId = req.params.formatId?.replace(/\.mp4$/, '');
   if (!isVideoId(id)) {
     res.status(400).end();
     return;
@@ -1366,7 +1368,9 @@ app.get('/convert', async (req, res) => {
 // ---------- phat file da chuyen ma ----------
 
 app.get('/file/:id/:profileId', (req, res) => {
-  const { id, profileId } = req.params;
+  const { id } = req.params;
+  // Duoi .mp4/.m4a chi de RealPlayer nhan dinh dang (xem /app/play.ram).
+  const profileId = req.params.profileId.replace(/\.(mp4|m4a)$/, '');
   if (!isVideoId(id) || !media.PROFILES[profileId]) {
     res.status(400).end();
     return;
@@ -1891,6 +1895,32 @@ app.get('/app/S60Tube.jar', (req, res) => {
     .set('Content-Type', 'application/java-archive')
     .set('Cache-Control', 'no-store')
     .sendFile(jar);
+});
+
+/**
+ * Mo bang RealPlayer cho may S60 doi cu (E72): MMAPI cua no phat phim khong noi,
+ * trinh duyet lai khong co the <video>. File .ram (metafile cua RealPlayer) chi
+ * chua mot dong la dia chi HTTP cua phim: trinh duyet thay kieu
+ * audio/x-pn-realaudio thi giao cho RealPlayer, RealPlayer tu tai dan va phat.
+ *
+ * Dia chi trong file them duoi .mp4 (/file va /stream deu nhan, xem duoi): co
+ * ban RealPlayer doan dinh dang theo duoi chu khong theo Content-Type.
+ */
+app.get('/app/play.ram', (req, res) => {
+  const src = String(req.query.s || '');
+  const match = APP_PLAY_RE.exec(src);
+  if (!match) {
+    res.status(400).type('text/plain').send('Đường phát không hợp lệ.');
+    return;
+  }
+  const [, kind, videoId, tail = '', key = ''] = match;
+  const withExt = tail.startsWith('/') && (kind === 'file' || kind === 'stream') ? `${tail}.mp4` : tail;
+  const url = `${requestBase(req)}/${kind}/${videoId}${withExt}${key}`;
+  res
+    .set('Content-Type', 'audio/x-pn-realaudio')
+    .set('Content-Disposition', `inline; filename="${videoId}.ram"`)
+    .set('Cache-Control', 'no-store')
+    .send(Buffer.from(`${url}\r\n`, 'ascii'));
 });
 
 app.get('/app/play', (req, res) => {

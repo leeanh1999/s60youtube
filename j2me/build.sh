@@ -23,15 +23,8 @@ fi
 API="$LIB/cldcapi11-2.0.4.jar${SEP}$LIB/midpapi20-2.0.4.jar${SEP}$LIB/microemu-jsr-135-2.0.4.jar"
 
 # 2. Bien dich ra bytecode 1.1 (CLDC khong doc class doi moi hon).
-# API rieng cua Nokia (DeviceControl) chi co ban gia trong stubs/: bien dich
-# rieng ra build/stubs, dung lam thu vien, KHONG dong vao jar — tren may lop
-# that nam san trong he thong.
-rm -rf "$OUT/stubs" && mkdir -p "$OUT/stubs"
 java -jar "$LIB/ecj-3.26.0.jar" -source 1.3 -target 1.1 -encoding UTF-8 -nowarn \
-  -bootclasspath "$API" -d "$OUT/stubs" stubs
-LIBS="$API${SEP}$OUT/stubs"
-java -jar "$LIB/ecj-3.26.0.jar" -source 1.3 -target 1.1 -encoding UTF-8 -nowarn \
-  -bootclasspath "$LIBS" -d "$OUT/classes" src
+  -bootclasspath "$API" -d "$OUT/classes" src
 
 # 3. Bieu tuong.
 java tools/Icon.java "$OUT/res/icon.png" 64
@@ -56,7 +49,7 @@ jar cfm "$OUT/raw.jar" "$OUT/MANIFEST.MF" -C "$OUT/classes" . -C "$OUT/res" .
 java -cp "$LIB/*" proguard.ProGuard \
   -injars "$OUT/raw.jar" \
   -outjars "$OUT/S60Tube.jar" \
-  -libraryjars "$LIBS" \
+  -libraryjars "$API" \
   -microedition \
   -dontoptimize \
   -dontobfuscate \
