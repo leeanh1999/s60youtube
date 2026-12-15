@@ -4,12 +4,11 @@ on:
   push:
     branches: [main]
     tags: ['v*']
-    # Commit chi dung toi app J2ME hay tai lieu thi khong build anh moi: anh nao
-    # cung mang ma commit va ngay build, nen build lai la ra 'latest' khac va
-    # NAS phai tai, dung lai container ma may chu khong doi gi. (GitHub khong
-    # xet paths voi tag.)
+    # Commit chi dung toi tai lieu thi khong build anh moi: anh nao cung mang ma
+    # commit va ngay build, nen build lai la ra 'latest' khac va NAS phai tai,
+    # dung lai container ma may chu khong doi gi. App J2ME thi co: anh build
+    # san S60Tube.jar va phat qua /app. (GitHub khong xet paths voi tag.)
     paths-ignore:
-      - 'j2me/**'
       - '.github/workflows/j2me.yml'
       - '**/*.md'
   pull_request:
@@ -49,6 +48,7 @@ jobs:
           build-args: |
             BUILD_VERSION=${{ steps.info.outputs.version }}
             BUILD_DATE=${{ steps.info.outputs.date }}
+            J2ME_VERSION=1.1.${{ github.run_number }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -69,6 +69,14 @@ jobs:
           docker exec test yt-dlp --version
           docker exec test ffmpeg -version | head -n 1
           docker exec test node -e "console.log('ffmpeg dung duoc:', require('/app/lib/media').isAvailable())"
+
+      - name: Kiem tra trang cai app J2ME
+        run: |
+          curl -fsS -D - http://127.0.0.1:8080/app/S60Tube.jad -o /tmp/app.jad | grep -i 'text/vnd.sun.j2me.app-descriptor'
+          cat /tmp/app.jad
+          grep -q '^S60Tube-Server: http://127.0.0.1:8080' /tmp/app.jad
+          size=$(curl -fsS http://127.0.0.1:8080/app/S60Tube.jar | wc -c)
+          grep -q "^MIDlet-Jar-Size: $size" /tmp/app.jad || { echo "MIDlet-Jar-Size lech voi jar ($size)"; exit 1; }
 
       - name: Kiem thu cac trang
         run: |
@@ -186,5 +194,6 @@ jobs:
           build-args: |
             BUILD_VERSION=${{ steps.info.outputs.version }}
             BUILD_DATE=${{ steps.info.outputs.date }}
+            J2ME_VERSION=1.1.${{ github.run_number }}
           cache-from: type=gha
           cache-to: type=gha,mode=max

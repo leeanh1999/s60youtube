@@ -23,4 +23,5 @@ npm-debug.log*
 README.md
 docker-compose.yml
 
-j2me
+# Ma nguon app J2ME duoc build trong anh (stage j2me cua Dockerfile); chi bo ban build tren may.
+j2me/build

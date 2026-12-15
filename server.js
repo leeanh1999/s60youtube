@@ -18,7 +18,7 @@ const pairing = require('./lib/pairing');
 const ytdlp = require('./lib/ytdlp');
 const media = require('./lib/media');
 const render = require('./lib/render');
-const { parseCookies, parseVideoId, isVideoId } = require('./lib/util');
+const { parseCookies, parseVideoId, isVideoId, escapeHtml } = require('./lib/util');
 
 const app = express();
 app.disable('x-powered-by');
@@ -1797,6 +1797,100 @@ app.get('/api/watch', async (req, res) => {
  * cua chinh may chu (/stream, /audio, /file) de khong thanh cho dan lien ket la.
  */
 const APP_PLAY_RE = /^\/(stream|audio|file)\/([A-Za-z0-9_-]{11})(\.m4a|\/[A-Za-z0-9_-]{1,40})?(\?k=[0-9a-f]{24})?$/;
+
+// ---------- cai app J2ME qua mang (OTA) ----------
+
+/**
+ * Anh Docker build san app J2ME vao dist/ (xem Dockerfile); chay tu ma nguon
+ * thi lay ban vua build bang j2me/build.sh. May Java mo /app bang trinh duyet,
+ * bam lien ket .jad la may tu tai .jar ve cai — khong can may chu file rieng.
+ */
+const APP_DIRS = [path.join(config.ROOT, 'dist'), path.join(config.ROOT, 'j2me', 'build')];
+
+function appFile(name) {
+  for (const dir of APP_DIRS) {
+    const full = path.join(dir, name);
+    if (fs.existsSync(full)) return full;
+  }
+  return null;
+}
+
+/**
+ * Dia chi ma may vua dung de goi toi day. Khong lay PUBLIC_URL: dat sau proxy
+ * HTTPS thi do la https://, ma may S60 cu khong bat tay duoc TLS doi moi —
+ * may da tai duoc .jad qua dia chi nao thi app cung dung dia chi do.
+ */
+function requestBase(req) {
+  const first = (value) => String(value || '').split(',')[0].trim();
+  const proto = first(req.headers['x-forwarded-proto']) || 'http';
+  const host = first(req.headers['x-forwarded-host']) || req.headers.host || `localhost:${config.PORT}`;
+  return `${proto}://${host}`;
+}
+
+/** Cac dong cua .jad da build, bo hai dong ve .jar de dat lai theo dia chi that. */
+function appDescriptor() {
+  const jad = appFile('S60Tube.jad');
+  const jar = appFile('S60Tube.jar');
+  if (!jad || !jar) return null;
+  const lines = fs
+    .readFileSync(jad, 'utf8')
+    .split(/\r?\n/)
+    .filter((line) => line && !/^(MIDlet-Jar-URL|MIDlet-Jar-Size|S60Tube-Server):/.test(line));
+  const version = (lines.find((line) => line.startsWith('MIDlet-Version:')) || '').split(':')[1]?.trim() || '';
+  return { lines, jar, size: fs.statSync(jar).size, version };
+}
+
+app.get('/app', (req, res) => {
+  const dist = appDescriptor();
+  const body = dist
+    ? `<p><a href="/app/S60Tube.jad"><b>Cài S60Tube ${escapeHtml(dist.version)}</b></a></p>` +
+      `<p>Máy không cài từ .jad thì tải thẳng <a href="/app/S60Tube.jar">S60Tube.jar</a>` +
+      ` (${Math.round(dist.size / 1024)} KB).</p>` +
+      `<p>Cài từ .jad thì app tự dùng máy chủ này: ${escapeHtml(requestBase(req))}</p>`
+    : '<p>Máy chủ này chưa có bản app J2ME (chạy từ mã nguồn thì build bằng j2me/build.sh).</p>';
+  res
+    .set('Content-Type', 'text/html; charset=utf-8')
+    .set('Cache-Control', 'no-store')
+    .send(
+      '<!DOCTYPE html><html><head><meta charset="utf-8">' +
+        '<meta name="viewport" content="width=device-width">' +
+        `<title>Cài app S60Tube</title></head><body><h3>Cài app S60Tube</h3>${body}</body></html>`
+    );
+});
+
+app.get('/app/S60Tube.jad', (req, res) => {
+  const dist = appDescriptor();
+  if (!dist) {
+    res.status(404).type('text/plain').send('Chưa có bản app J2ME.');
+    return;
+  }
+  const base = requestBase(req);
+  const text = [
+    ...dist.lines,
+    // Duong dan tuyet doi: vai may Nokia doi theo .jad ra tu thu muc khac.
+    `MIDlet-Jar-URL: ${base}/app/S60Tube.jar`,
+    `MIDlet-Jar-Size: ${dist.size}`,
+    // App doc thuoc tinh nay lam dia chi may chu mac dinh (S60Tube.java).
+    `S60Tube-Server: ${base}`,
+    '',
+  ].join('\r\n');
+  res
+    .set('Content-Type', 'text/vnd.sun.j2me.app-descriptor; charset=utf-8')
+    .set('Cache-Control', 'no-store')
+    .send(text);
+});
+
+app.get('/app/S60Tube.jar', (req, res) => {
+  const jar = appFile('S60Tube.jar');
+  if (!jar) {
+    res.status(404).type('text/plain').send('Chưa có bản app J2ME.');
+    return;
+  }
+  res
+    .set('Content-Type', 'application/java-archive')
+    .set('Cache-Control', 'no-store')
+    .sendFile(jar);
+});
 
 app.get('/app/play', (req, res) => {
   const src = String(req.query.s || '');

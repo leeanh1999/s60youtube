@@ -37,6 +37,21 @@ RUN mkdir -p /opt/hwffmpeg \
    && rm -rf /tmp/jf /tmp/mpp-soc-shim.c /var/lib/apt/lists/*; \
     fi
 
+# ---- app J2ME (S60Tube.jar) ----
+# May chu tu phat file cai app qua /app (xem server.js), khoi can may chu file
+# rieng. Chay tren nen cua may build ($BUILDPLATFORM): jar khong phu thuoc
+# kien truc, khoi phai gia lap ARM. MIDlet-Version chi nhan so a.b.c; may
+# Nokia chi chiu cap nhat len so lon hon — CI truyen so lan chay vao day.
+FROM --platform=$BUILDPLATFORM maven:3.9-eclipse-temurin-17 AS j2me
+ARG J2ME_VERSION=1.0.0
+WORKDIR /src
+# Tai cong cu (ECJ, ProGuard, API cua may) thanh lop rieng: chi doi ma nguon
+# app thi khong tai lai.
+COPY j2me/tools/pom.xml j2me/tools/pom.xml
+RUN mvn -q -f j2me/tools/pom.xml dependency:copy-dependencies -DoutputDirectory=../build/lib
+COPY j2me/ j2me/
+RUN VERSION="$J2ME_VERSION" bash j2me/build.sh
+
 FROM node:22-alpine
 
 # ffmpeg de chuyen ma, python3 + yt-dlp de lay luong, tini de nhan tin hieu dung.
@@ -83,6 +98,8 @@ COPY package.json package-lock.json ./
 RUN npm ci --omit=dev --omit=optional && npm cache clean --force
 
 COPY . .
+
+COPY --from=j2me /src/j2me/build/S60Tube.jar /src/j2me/build/S60Tube.jad /app/dist/
 
 RUN mkdir -p /data/cache
 VOLUME ["/data"]
