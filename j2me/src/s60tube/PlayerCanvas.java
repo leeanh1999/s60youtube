@@ -3,7 +3,6 @@ package s60tube;
 import javax.microedition.lcdui.Canvas;
 import javax.microedition.lcdui.Command;
 import javax.microedition.lcdui.CommandListener;
-import javax.microedition.lcdui.Display;
 import javax.microedition.lcdui.Displayable;
 import javax.microedition.lcdui.Font;
 import javax.microedition.lcdui.Graphics;
@@ -30,9 +29,15 @@ final class PlayerCanvas extends Canvas implements Runnable, PlayerListener, Com
     private static final long STEP_US = 10000000L;
     private static final long HIDE_MS = 4000;
     private static final int BAR = 0x1b1d21;
-    /** Giu den man hinh: bat lai moi LIGHT_EVERY_MS, moi lan sang LIGHT_MS. */
-    private static final int LIGHT_MS = 15000;
-    private static final long LIGHT_EVERY_MS = 10000;
+    /** Giu den man hinh: goi lai Lights.keepOn() moi LIGHT_EVERY_MS. */
+    private static final long LIGHT_EVERY_MS = 5000;
+    /**
+     * E72: start() xong van dung hinh, nguoi dung phai tam dung roi bam phat lai
+     * moi chay. Thoi gian phim dung yen lau hon STUCK_MS (khong phai dang dem)
+     * thi app tu lam dung viec do, toi da MAX_KICKS lan.
+     */
+    private static final long STUCK_MS = 4000;
+    private static final int MAX_KICKS = 2;
     /** Dem lau hon thi them loi dan, nguoi dung biet app khong treo. */
     private static final long SLOW_MS = 45000;
 
@@ -55,6 +60,10 @@ final class PlayerCanvas extends Canvas implements Runnable, PlayerListener, Com
     private volatile boolean ready;
     private long openedAt;
     private long lightAt;
+    private volatile boolean buffering;
+    private long lastMediaTime = -1;
+    private long stuckSince;
+    private int kicks;
     private boolean started;
     private boolean controls = true;
     private long hideAt;
@@ -150,6 +159,7 @@ final class PlayerCanvas extends Canvas implements Runnable, PlayerListener, Com
                 return;
             }
             keepLight();
+            watchStuck();
             if (!ready) {
                 // Dang dem: ve lai so giay da cho.
                 repaint();
@@ -160,7 +170,14 @@ final class PlayerCanvas extends Canvas implements Runnable, PlayerListener, Com
                 if (notice != null && System.currentTimeMillis() > noticeUntil) {
                     notice = null;
                 }
-                repaint();
+                if (notice == null && playing()) {
+                    // Chi dong ho o thanh duoi doi: ve lai ca man hinh de len
+                    // lop video moi nua giay lam phim giat tren may yeu.
+                    int h = bottomH();
+                    repaint(0, getHeight() - h, getWidth(), h);
+                } else {
+                    repaint();
+                }
             }
         }
     }
@@ -178,11 +195,40 @@ final class PlayerCanvas extends Canvas implements Runnable, PlayerListener, Com
             return;
         }
         lightAt = now;
-        try {
-            Display.getDisplay(app).flashBacklight(LIGHT_MS);
-        } catch (Exception ignored) {
-            // may khong cho dieu khien den thi thoi
+        Lights.keepOn();
+    }
+
+    /** Phim bao dang phat ma thoi gian dung yen (khong phai dang dem): dung roi phat lai. */
+    private void watchStuck() {
+        if (!ready || buffering || kicks >= MAX_KICKS || !playing()) {
+            lastMediaTime = -1;
+            return;
         }
+        long t = safeTime();
+        long now = System.currentTimeMillis();
+        if (t < 0) {
+            return; // may khong bao thoi gian thi khong doan duoc
+        }
+        if (t != lastMediaTime) {
+            lastMediaTime = t;
+            stuckSince = now;
+            return;
+        }
+        if (now - stuckSince < STUCK_MS) {
+            return;
+        }
+        kicks++;
+        stuckSince = now;
+        background(new Runnable() {
+            public void run() {
+                try {
+                    player.stop();
+                    player.start();
+                } catch (Exception ignored) {
+                }
+                showVideo();
+            }
+        });
     }
 
     private boolean playing() {
@@ -536,9 +582,13 @@ final class PlayerCanvas extends Canvas implements Runnable, PlayerListener, Com
         } else if (ERROR.equals(event)) {
             close(String.valueOf(data));
         } else if ("bufferingStarted".equals(event)) {
+            buffering = true;
             status = "Đang đệm…";
             repaint();
         } else if (STARTED.equals(event) || "bufferingStopped".equals(event)) {
+            if ("bufferingStopped".equals(event)) {
+                buffering = false;
+            }
             status = "Đang phát";
             showVideo();
         } else if (STOPPED.equals(event)) {
