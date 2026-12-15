@@ -425,9 +425,15 @@ public class S60Tube extends MIDlet
                 // May doi cu: nut chinh la ban may chu ma hoa lai cho vua may,
                 // cac muc 360p lui xuong duoi kem loi dan.
                 boolean lite = Device.LITE && hasProfile(rows, LITE_PROFILE);
+                // May chu co MediaMTX: ban s60v3 va luong tieng phat qua RTSP.
+                rtspId = id;
+                rtspUrl = rtsp(rows, "v");
+                String rtspAudio = rtsp(rows, "a");
                 if (lite) {
                     page.add(Item.of(Item.BUTTON, "Xem bản nhẹ cho máy này").icon(Ui.ICON_PLAY)
-                            .sub("Máy chủ đã bắt đầu chuẩn bị, xong là mở RealPlayer")
+                            .sub(rtspUrl != null
+                                    ? "Máy chủ đã bắt đầu chuẩn bị, xong là mở RealPlayer"
+                                    : "Máy chủ đã bắt đầu chuẩn bị, xong là tải về để xem")
                             .act("convert", id + "\t" + LITE_PROFILE + "\t" + title));
                 }
                 boolean first = !lite;
@@ -441,6 +447,18 @@ public class S60Tube extends MIDlet
                         first = false;
                     } else if ("A".equals(row[0])) {
                         String path = Api.field(row, 1);
+                        if (Device.LITE) {
+                            // E72: nghe trong app cung giat — chi qua RealPlayer (RTSP),
+                            // may chu chua co RTSP thi tai file tieng ve.
+                            page.add(rtspAudio != null
+                                    ? Item.of(Item.OPTION, "Nghe bằng RealPlayer").icon(Ui.ICON_NOTE)
+                                            .sub("Phát trực tuyến, không tua được")
+                                            .act("play", "rtsp\t" + rtspAudio + "\t" + title)
+                                    : Item.of(Item.OPTION, "Nghe — tải về rồi mở").icon(Ui.ICON_NOTE)
+                                            .sub("Trình duyệt tải xong thì bấm Mở")
+                                            .act("play", "dl\t" + path + "\t" + title));
+                            continue;
+                        }
                         Audio.learnKey(path);
                         page.add(Item.of(Item.OPTION, "Nghe nhạc trong app").icon(Ui.ICON_NOTE)
                                 .sub("Tiếng gốc YouTube, tắt màn hình vẫn nghe, hết bài tự sang bài sau")
@@ -478,6 +496,18 @@ public class S60Tube extends MIDlet
     /** Muc ma hoa danh cho may S60 doi cu (xem /api/watch?lite=1 cua may chu). */
     private static final String LITE_PROFILE = "s60v3";
 
+    /** Dia chi trong dong "R <loai> <rtsp-url>" cua /api/watch, hoac null. */
+    private static String rtsp(Vector rows, String kind) {
+        for (int i = 0; i < rows.size(); i++) {
+            String[] row = (String[]) rows.elementAt(i);
+            if ("R".equals(row[0]) && kind.equals(Api.field(row, 1))) {
+                String url = Api.field(row, 2);
+                return url.length() > 0 ? url : null;
+            }
+        }
+        return null;
+    }
+
     /** May chu co muc chuyen ma nay khong (may chu cu chua co thi khong dua nut). */
     private static boolean hasProfile(Vector rows, String profile) {
         for (int i = 0; i < rows.size(); i++) {
@@ -500,15 +530,16 @@ public class S60Tube extends MIDlet
 
     /**
      * Hai nut canh nhau. May thuong: phat trong app (nut do neu la muc chinh) va
-     * mo trinh duyet. May S60 doi cu (E72): MMAPI cua no phat phim khong noi, con
-     * trinh duyet khong co the <video> — nut chinh la RealPlayer, phat trong app
-     * lui xuong lam duong du phong.
+     * mo trinh duyet. May S60 doi cu (E72): ca MMAPI lan RealPlayer deu khong
+     * vua tai vua phat duoc qua HTTP, nhung file tai het ve may thi RealPlayer
+     * phat tot — nut chinh la tai ve qua trinh duyet (trinh quan ly tai ve cua
+     * may mo file khi xong), phat trong app lui xuong lam duong du phong.
      */
     private static void addPlayButtons(Page page, String label, String path, String title, boolean primary) {
         int first = primary ? Item.BUTTON : Item.OPTION;
         if (Device.LITE) {
-            page.add(Item.of(first, label + " bằng RealPlayer").icon(Ui.ICON_PLAY)
-                    .act("play", "rp\t" + path + "\t" + title));
+            page.add(Item.of(first, label + " — tải về rồi xem").icon(Ui.ICON_PLAY)
+                    .sub("Trình duyệt tải xong thì bấm Mở").act("play", "dl\t" + path + "\t" + title));
             page.add(Item.of(Item.OPTION, label + " trong app").icon(Ui.ICON_PLAY)
                     .sub("Có thể đen hình, giật trên máy này").act("play", "app\t" + path + "\t" + title));
             return;
@@ -519,14 +550,18 @@ public class S60Tube extends MIDlet
                 .sub("Khi phát trong app bị lỗi").act("play", "web\t" + path + "\t" + title));
     }
 
-    /** mode: "app" trong app, "web" trang co the <video>, "rp" RealPlayer (qua file .ram). */
+    /** mode: "app" trong app, "web" trang co the <video>, "dl" tai file .mp4 ve bang trinh duyet, "rtsp" RealPlayer (path la dia chi rtsp://). */
     private void play(String mode, String path, String title) {
         Page from = current();
-        if ("rp".equals(mode)) {
-            // May chu tra file .ram (chi chua dia chi HTTP cua phim): trinh duyet
-            // giao no cho RealPlayer, RealPlayer tu tai dan va phat.
+        if ("dl".equals(mode)) {
             Audio.stopAll();
-            open(from, Settings.server + "/app/play.ram?s=" + Api.encode(path), "RealPlayer");
+            open(from, Settings.server + withMp4(path), "trình duyệt");
+            return;
+        }
+        if ("rtsp".equals(mode)) {
+            // path la dia chi rtsp:// day du: Symbian giao thang cho RealPlayer.
+            Audio.stopAll();
+            open(from, path, "RealPlayer");
             return;
         }
         if ("app".equals(mode)) {
@@ -541,7 +576,25 @@ public class S60Tube extends MIDlet
         open(from, Settings.server + "/app/play?s=" + Api.encode(path) + "&t=" + Api.encode(title), "trình duyệt");
     }
 
-    /** Giao dia chi cho may mo ngoai app (trinh duyet, RealPlayer). */
+    /**
+     * Them duoi .mp4 vao duong /file/<ma>/<muc> hay /stream/<ma>/<itag> (may chu
+     * nhan ca hai): trinh duyet S60 dat ten va chon app mo file theo duoi.
+     */
+    static String withMp4(String path) {
+        int q = path.indexOf('?');
+        String base = q < 0 ? path : path.substring(0, q);
+        String query = q < 0 ? "" : path.substring(q);
+        int slashes = 0;
+        for (int i = 0; i < base.length(); i++) {
+            if (base.charAt(i) == '/') {
+                slashes++;
+            }
+        }
+        boolean named = (base.startsWith("/file/") || base.startsWith("/stream/")) && slashes == 3;
+        return named && !base.endsWith(".mp4") ? base + ".mp4" + query : path;
+    }
+
+    /** Giao dia chi cho may mo ngoai app (trinh duyet). */
     private void open(Page from, String url, String what) {
         try {
             if (platformRequest(url)) {
@@ -556,6 +609,10 @@ public class S60Tube extends MIDlet
 
     /** Trang Dang nghe dang mo (dung lai moi khi doi bai), hoac null. */
     private Page listenPage;
+
+    /** Dia chi RTSP may chu dua cho video vua mo (dong R cua /api/watch), hoac null. */
+    private String rtspId;
+    private String rtspUrl;
 
     /** Nghe danh sach tu bai 'from'; mo trang Dang nghe. */
     private void listen(Vector items, int from) {
@@ -673,13 +730,18 @@ public class S60Tube extends MIDlet
                             bar.progress = 100;
                             status.title = "Xong — chọn cách phát.";
                             String path = Api.field(job, 4);
-                            addPlayButtons(page, "Phát", path, title, true);
+                            String rtsp = LITE_PROFILE.equals(profile) && id.equals(rtspId) ? rtspUrl : null;
+                            if (rtsp != null) {
+                                page.add(Item.of(Item.BUTTON, "Phát trực tuyến bằng RealPlayer").icon(Ui.ICON_PLAY)
+                                        .sub("Không tua được").act("play", "rtsp\t" + rtsp + "\t" + title));
+                            }
+                            addPlayButtons(page, "Phát", path, title, rtsp == null);
                             page.changed();
-                            // Ban nhe cho may doi cu: nguoi dung da bam "Xem", phat
-                            // luon neu van dang dung o trang cho. Quay lai la ve
-                            // trang nay, con nut de phat lai.
+                            // Ban nhe cho may doi cu: nguoi dung da bam "Xem", mo
+                            // luon (RTSP neu co, khong thi tai ve) neu van dang dung
+                            // o trang cho. Quay lai la ve trang nay, con cac nut.
                             if (LITE_PROFILE.equals(profile) && current() == page) {
-                                play("rp", path, title);
+                                play(rtsp != null ? "rtsp" : "dl", rtsp != null ? rtsp : path, title);
                             }
                             return;
                         }

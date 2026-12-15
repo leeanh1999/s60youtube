@@ -1010,7 +1010,7 @@ async function serveRemuxed(req, res, id, format, index) {
 // thi trinh phat mo lai duoc sau khi thong tin video het han trong bo nho dem.
 app.all('/stream/:id{/:formatId}', async (req, res) => {
   const { id } = req.params;
-  // Duoi .mp4 chi de RealPlayer nhan dinh dang (xem /app/play.ram).
+  // Duoi .mp4: xem ghi chu o /file.
   const formatId = req.params.formatId?.replace(/\.mp4$/, '');
   if (!isVideoId(id)) {
     res.status(400).end();
@@ -1369,7 +1369,8 @@ app.get('/convert', async (req, res) => {
 
 app.get('/file/:id/:profileId', (req, res) => {
   const { id } = req.params;
-  // Duoi .mp4/.m4a chi de RealPlayer nhan dinh dang (xem /app/play.ram).
+  // Duoi .mp4/.m4a: app tren may S60 doi cu tai file ve bang trinh duyet, ma
+  // trinh duyet dat ten va chon app mo file theo duoi (xem withMp4 trong app).
   const profileId = req.params.profileId.replace(/\.(mp4|m4a)$/, '');
   if (!isVideoId(id) || !media.PROFILES[profileId]) {
     res.status(400).end();
@@ -1704,6 +1705,8 @@ app.get('/api/search', async (req, res) => {
  *                         la yt-dlp chua xong, may chu tu chon luc phat)
  *   A duong-dan          nghe chi tieng: luong tieng cua YouTube, chuyen tiep nguyen ban
  *   P profileId label    tao ban chuyen ma
+ *   R v|a rtsp-url       (chi khi lite=1 va dat RTSP_URL) RealPlayer phat qua RTSP:
+ *                        v ban s60v3, a luong chi tieng
  *
  * App chay tren may S60 doi cu (E72...) gui them lite=1: luong gop san 360p qua
  * nang voi may do, nen may chu bat tay ma hoa ban LITE_PROFILE ngay luc mo
@@ -1785,8 +1788,19 @@ app.get('/api/watch', async (req, res) => {
   }
   if (outcome.status !== 'rejected' && media.isAvailable()) {
     for (const [id, profile] of Object.entries(media.PROFILES)) {
-      if (!profile.modernOnly) lines.push(apiLine('P', id, profile.label));
+      if (profile.modernOnly) continue;
+      // E72 khong doc duoc ban 240p (426 diem, level 2.1) — chi de ban s60v3.
+      if (req.query.lite === '1' && id === 'belle') continue;
+      lines.push(apiLine('P', id, profile.label));
     }
+  }
+
+  // May doi cu: dia chi RTSP (MediaMTX, xem mediamtx.yml) cho ban s60v3 va cho
+  // luong chi tieng. Luong tieng can khoa phat ?k= de MediaMTX lay luong bang
+  // cookie cua chinh may nay.
+  if (req.query.lite === '1' && config.RTSP_URL) {
+    if (media.PROFILES[LITE_PROFILE]) lines.push(apiLine('R', 'v', `${config.RTSP_URL}/v/${videoId}`));
+    lines.push(apiLine('R', 'a', `${config.RTSP_URL}/a/${videoId}${key}`));
   }
 
   if (relatedResult.status === 'fulfilled') {
@@ -1895,32 +1909,6 @@ app.get('/app/S60Tube.jar', (req, res) => {
     .set('Content-Type', 'application/java-archive')
     .set('Cache-Control', 'no-store')
     .sendFile(jar);
-});
-
-/**
- * Mo bang RealPlayer cho may S60 doi cu (E72): MMAPI cua no phat phim khong noi,
- * trinh duyet lai khong co the <video>. File .ram (metafile cua RealPlayer) chi
- * chua mot dong la dia chi HTTP cua phim: trinh duyet thay kieu
- * audio/x-pn-realaudio thi giao cho RealPlayer, RealPlayer tu tai dan va phat.
- *
- * Dia chi trong file them duoi .mp4 (/file va /stream deu nhan, xem duoi): co
- * ban RealPlayer doan dinh dang theo duoi chu khong theo Content-Type.
- */
-app.get('/app/play.ram', (req, res) => {
-  const src = String(req.query.s || '');
-  const match = APP_PLAY_RE.exec(src);
-  if (!match) {
-    res.status(400).type('text/plain').send('Đường phát không hợp lệ.');
-    return;
-  }
-  const [, kind, videoId, tail = '', key = ''] = match;
-  const withExt = tail.startsWith('/') && (kind === 'file' || kind === 'stream') ? `${tail}.mp4` : tail;
-  const url = `${requestBase(req)}/${kind}/${videoId}${withExt}${key}`;
-  res
-    .set('Content-Type', 'audio/x-pn-realaudio')
-    .set('Content-Disposition', `inline; filename="${videoId}.ram"`)
-    .set('Cache-Control', 'no-store')
-    .send(Buffer.from(`${url}\r\n`, 'ascii'));
 });
 
 app.get('/app/play', (req, res) => {

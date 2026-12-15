@@ -50,6 +50,8 @@ services:
       - YTDLP_PLAYER_CACHE=1
       # Tu cap nhat yt-dlp (kem yt-dlp-ejs) moi lan khoi dong container.
       - YTDLP_AUTO_UPDATE=1
+      # Dia chi RTSP cong khai cua service mediamtx ben duoi (cong 8554).
+      # - RTSP_URL=rtsp://s60tube.ddnsfree.com:8554
       # Chay sau reverse proxy:
       # - PUBLIC_URL=https://youtube.nha-toi.vn
       # - TRUST_PROXY=1
@@ -68,3 +70,20 @@ services:
       timeout: 5s
       start_period: 15s
       retries: 3
+
+  # May chu RTSP cho RealPlayer cua may S60 doi cu (E72) — xem mediamtx.yml.
+  # Chep mediamtx.yml len may chu truoc, roi sua duong dan ben trai cho dung.
+  # Mo cong tren router: 8554/tcp (RTSP), 8000-8001/udp (RTP/RTCP, co the bo
+  # neu chi dung TCP). Khong dung RTSP thi xoa ca service nay va RTSP_URL.
+  mediamtx:
+    image: bluenviron/mediamtx:latest-ffmpeg
+    container_name: s60youtube-rtsp
+    restart: unless-stopped
+    depends_on:
+      - s60youtube
+    ports:
+      - "8554:8554"
+      - "8000:8000/udp"
+      - "8001:8001/udp"
+    volumes:
+      - /media/HDD-Storage/docker/s60youtube/mediamtx.yml:/mediamtx.yml:ro

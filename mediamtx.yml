@@ -1,0 +1,56 @@
+# MediaMTX: may chu RTSP cho RealPlayer cua may S60 doi cu (E72). RealPlayer
+# tren S60 3rd khong vua tai vua phat duoc qua HTTP, chi phat truc tuyen qua RTSP.
+#
+# Hai duong: v/<ma-video> (hinh, ban s60v3) va a/<ma-video> (chi tieng).
+#
+# RealPlayer mo rtsp://<may-chu>:8554/v/<ma-video> -> MediaMTX chay ffmpeg doc
+# ban s60v3 da chuyen ma san tu s60youtube va day lai qua RTSP dung toc do that
+# (-re), khong ma hoa lai (-c copy). Het nguoi xem 10 giay thi ffmpeg tu tat.
+# App chi mo dia chi nay SAU khi ban s60v3 da chuyen ma xong (/api/convert).
+#
+# Tieng AAC goi kieu MP4A-LATM (-rtpflags latm) — kieu chuan 3GPP cho dien thoai.
+#
+# Chep file nay len may chu (vd. /mnt/hdd/appdata/s60youtube/mediamtx.yml), xem
+# service mediamtx trong docker-compose.yml.
+
+logLevel: info
+
+rtsp: true
+rtspAddress: :8554
+# RTP qua UDP nhanh hon nhung qua NAT cua mang di dong hay hong; TCP (RTP chen
+# trong chinh ket noi RTSP) thi qua duoc moi NAT. De ca hai, may tu chon.
+rtspTransports: [udp, tcp]
+rtpAddress: :8000
+rtcpAddress: :8001
+
+# Chi can RTSP.
+rtmp: false
+hls: false
+webrtc: false
+srt: false
+
+paths:
+  # Chi nhan ma video YouTube (11 ky tu) de khong ai chen gi vao lenh ffmpeg.
+  "~^v/([A-Za-z0-9_-]{11})$":
+    runOnDemand: >-
+      ffmpeg -hide_banner -loglevel warning -re
+      -i http://s60youtube:8080/file/$G1/s60v3.mp4
+      -map 0:v:0 -map 0:a:0? -c copy -rtpflags latm
+      -f rtsp rtsp://localhost:$RTSP_PORT/$MTX_PATH
+    runOnDemandRestart: false
+    runOnDemandStartTimeout: 15s
+    runOnDemandCloseAfter: 10s
+
+  # Chi tieng: luong AAC cua YouTube qua s60youtube (/stream/<ma>/a). Luong nay
+  # can khoa phat ?k= cua may dang nghe (app dua san trong dia chi RTSP, vd.
+  # rtsp://.../a/<ma>?k=...) — MediaMTX chuyen nguyen phan sau dau ? vao
+  # MTX_QUERY cho ffmpeg.
+  "~^a/([A-Za-z0-9_-]{11})$":
+    runOnDemand: >-
+      ffmpeg -hide_banner -loglevel warning -re
+      -i http://s60youtube:8080/stream/$G1/a?$MTX_QUERY
+      -map 0:a:0 -c copy -rtpflags latm
+      -f rtsp rtsp://localhost:$RTSP_PORT/$MTX_PATH
+    runOnDemandRestart: false
+    runOnDemandStartTimeout: 20s
+    runOnDemandCloseAfter: 10s
