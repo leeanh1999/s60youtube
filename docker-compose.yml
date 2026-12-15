@@ -73,8 +73,9 @@ services:
 
   # May chu RTSP cho RealPlayer cua may S60 doi cu (E72) — xem mediamtx.yml.
   # Chep mediamtx.yml len may chu truoc, roi sua duong dan ben trai cho dung.
-  # Mo cong tren router: 8554/tcp (RTSP), 8000-8001/udp (RTP/RTCP, co the bo
-  # neu chi dung TCP). Khong dung RTSP thi xoa ca service nay va RTSP_URL.
+  # Chi RTSP qua TCP (xem mediamtx.yml): mo 8554/tcp tren router, hoac dat
+  # sau proxy TCP (vd. nginx 'stream' tren VPS). Khong dung RTSP thi xoa ca
+  # service nay va RTSP_URL.
   mediamtx:
     image: bluenviron/mediamtx:latest-ffmpeg
     container_name: s60youtube-rtsp
@@ -83,7 +84,5 @@ services:
       - s60youtube
     ports:
       - "8554:8554"
-      - "8000:8000/udp"
-      - "8001:8001/udp"
     volumes:
       - /media/HDD-Storage/docker/s60youtube/mediamtx.yml:/mediamtx.yml:ro

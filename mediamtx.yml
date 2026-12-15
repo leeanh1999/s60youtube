@@ -17,11 +17,11 @@ logLevel: info
 
 rtsp: true
 rtspAddress: :8554
-# RTP qua UDP nhanh hon nhung qua NAT cua mang di dong hay hong; TCP (RTP chen
-# trong chinh ket noi RTSP) thi qua duoc moi NAT. De ca hai, may tu chon.
-rtspTransports: [udp, tcp]
-rtpAddress: :8000
-rtcpAddress: :8001
+# Chi TCP: RTP chen trong chinh ket noi RTSP. May chu dung sau proxy (vd. nginx
+# 'stream' tren VPS -> Tailscale -> nha): voi UDP, MediaMTX gui goi RTP ve dia
+# chi no thay — tuc la proxy, khong phai dien thoai — nen hinh khong bao gio toi.
+# May hoi UDP thi bi tu choi (461) va phai lui ve TCP.
+rtspTransports: [tcp]
 
 # Chi can RTSP.
 rtmp: false

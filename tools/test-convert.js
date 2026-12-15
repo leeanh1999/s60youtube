@@ -312,6 +312,30 @@ function makeSample(args, file) {
     JSON.stringify(media.hardwareStatus().decoders)
   );
 
+  console.log('8. Tam bo phan cung roi tu thu lai');
+  // Chua het thoi gian tam bo: job moi van di x264, khong dong toi phan cung.
+  const parked = await waitFor(
+    media.startJob({ videoId: 'TESThwpark', profileId: 'belle', sources: [`${base}/gop.mp4`], duration: 2 })
+  );
+  check('trong luc tam bo van dung x264', parked.status === 'done' && parked.encoder === 'cpu', parked.encoder);
+  check('trong luc tam bo phan cung van "failed"', media.hardwareStatus().state === 'failed');
+  // Dong ho qua 16 phut: job ke tiep phai thu lai phan cung truoc (phan cung gia
+  // van hong nen lui ve x264, nhung da thu).
+  const realNow = Date.now;
+  Date.now = () => realNow() + 16 * 60 * 1000;
+  try {
+    const retry = await waitFor(
+      media.startJob({ videoId: 'TESThwretry', profileId: 'belle', sources: [`${base}/gop.mp4`], duration: 2 })
+    );
+    check(
+      'het 15 phut thi thu lai phan cung truoc khi lui ve x264',
+      retry.status === 'done' && retry.noHw === true,
+      `${retry.status} ${retry.encoder} noHw=${retry.noHw}`
+    );
+  } finally {
+    Date.now = realNow;
+  }
+
   server.close();
   fs.rmSync(WORK, { recursive: true, force: true });
 
