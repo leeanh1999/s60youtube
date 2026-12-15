@@ -852,7 +852,8 @@ async function proxyFormat(req, res, id, format) {
  * bao lau. Nghe/xem cham thi doc may dong nay (docker logs) la biet cham o dau:
  * may chu cho YouTube, hay dien thoai tai tu tu / tai het file truoc khi phat.
  */
-app.use(['/stream', '/audio'], (req, res, next) => {
+// /file: ban chuyen ma (vd. s60v3 cho E72) — app phat thang bang MMAPI.
+app.use(['/stream', '/audio', '/file'], (req, res, next) => {
   const started = Date.now();
   let firstByte = 0;
   let bytes = 0;

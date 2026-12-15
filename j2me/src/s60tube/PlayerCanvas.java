@@ -3,6 +3,7 @@ package s60tube;
 import javax.microedition.lcdui.Canvas;
 import javax.microedition.lcdui.Command;
 import javax.microedition.lcdui.CommandListener;
+import javax.microedition.lcdui.Display;
 import javax.microedition.lcdui.Displayable;
 import javax.microedition.lcdui.Font;
 import javax.microedition.lcdui.Graphics;
@@ -29,6 +30,11 @@ final class PlayerCanvas extends Canvas implements Runnable, PlayerListener, Com
     private static final long STEP_US = 10000000L;
     private static final long HIDE_MS = 4000;
     private static final int BAR = 0x1b1d21;
+    /** Giu den man hinh: bat lai moi LIGHT_EVERY_MS, moi lan sang LIGHT_MS. */
+    private static final int LIGHT_MS = 15000;
+    private static final long LIGHT_EVERY_MS = 10000;
+    /** Dem lau hon thi them loi dan, nguoi dung biet app khong treo. */
+    private static final long SLOW_MS = 45000;
 
     private final S60Tube app;
     private final String url;
@@ -41,6 +47,14 @@ final class PlayerCanvas extends Canvas implements Runnable, PlayerListener, Com
     private VideoControl video;
     private String status = "Đang mở…";
     private volatile boolean closed;
+    /**
+     * Da prefetch xong. Truoc do khong bat lop video: tren S60 3rd (E72) lop
+     * video chua co hinh la mot khung den phu kin man hinh — tat den roi sang
+     * lai (showNotify) thi chi con man den, khong thay chu "Dang dem".
+     */
+    private volatile boolean ready;
+    private long openedAt;
+    private long lightAt;
     private boolean started;
     private boolean controls = true;
     private long hideAt;
@@ -81,6 +95,7 @@ final class PlayerCanvas extends Canvas implements Runnable, PlayerListener, Com
     }
 
     public void run() {
+        openedAt = System.currentTimeMillis();
         try {
             player = Manager.createPlayer(Device.url(url));
             if (gone()) {
@@ -102,6 +117,7 @@ final class PlayerCanvas extends Canvas implements Runnable, PlayerListener, Com
                 return;
             }
             // Kich thuoc that cua phim chi biet sau prefetch.
+            ready = true;
             showVideo();
             player.start();
             showVideo();
@@ -125,7 +141,7 @@ final class PlayerCanvas extends Canvas implements Runnable, PlayerListener, Com
         return true;
     }
 
-    /** Cap nhat dong ho thoi gian va tu an thanh dieu khien. */
+    /** Cap nhat dong ho thoi gian, giu den man hinh va tu an thanh dieu khien. */
     private void tick() {
         while (!closed) {
             try {
@@ -133,7 +149,11 @@ final class PlayerCanvas extends Canvas implements Runnable, PlayerListener, Com
             } catch (InterruptedException e) {
                 return;
             }
-            if (controls && playing() && System.currentTimeMillis() > hideAt) {
+            keepLight();
+            if (!ready) {
+                // Dang dem: ve lai so giay da cho.
+                repaint();
+            } else if (controls && playing() && System.currentTimeMillis() > hideAt) {
                 controls = false;
                 showVideo();
             } else if (controls || notice != null) {
@@ -142,6 +162,26 @@ final class PlayerCanvas extends Canvas implements Runnable, PlayerListener, Com
                 }
                 repaint();
             }
+        }
+    }
+
+    /**
+     * May tu tat den sau vai chuc giay khong bam phim, ke ca luc dang xem phim
+     * hay dang dem. Dung tam thi de may tat den nhu thuong.
+     */
+    private void keepLight() {
+        if (ready && !playing()) {
+            return;
+        }
+        long now = System.currentTimeMillis();
+        if (now - lightAt < LIGHT_EVERY_MS) {
+            return;
+        }
+        lightAt = now;
+        try {
+            Display.getDisplay(app).flashBacklight(LIGHT_MS);
+        } catch (Exception ignored) {
+            // may khong cho dieu khien den thi thoi
         }
     }
 
@@ -175,7 +215,7 @@ final class PlayerCanvas extends Canvas implements Runnable, PlayerListener, Com
     }
 
     private void showVideo() {
-        if (video != null) {
+        if (video != null && ready) {
             fitVideo();
             try {
                 video.setVisible(true);
@@ -241,7 +281,15 @@ final class PlayerCanvas extends Canvas implements Runnable, PlayerListener, Com
             g.setFont(f);
             g.setColor(0xffffff);
             int cy = sh / 2 - f.getHeight();
-            String[] lines = Ui.wrap(video == null && playing() ? title : status, f, sw - Ui.pad * 4, 3);
+            String text = video == null && playing() ? title : status;
+            if (!ready && openedAt > 0) {
+                long waited = System.currentTimeMillis() - openedAt;
+                text += " " + (waited / 1000) + " giây";
+                if (waited > SLOW_MS) {
+                    text += ". Mạng chậm hoặc máy đang tải cả file. Bấm Quay lại để xem bằng trình duyệt.";
+                }
+            }
+            String[] lines = Ui.wrap(text, f, sw - Ui.pad * 4, 5);
             for (int i = 0; i < lines.length; i++) {
                 g.drawString(lines[i], sw / 2, cy + i * f.getHeight(), Graphics.TOP | Graphics.HCENTER);
             }
