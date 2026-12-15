@@ -32,8 +32,12 @@ services:
       - YT_SHARED_COOKIES=0
       - DEVICE_TTL_DAYS=45
       - HOME_FEED=1
-      # So video chuyen ma cung luc; vua voi gioi han 3 CPU ben duoi.
-      - MAX_JOBS=2
+      # So video chuyen ma cung luc. Co iGPU thi ma hoa (va giai ma H.264/VP9)
+      # nam tren GPU, CPU chi con tach/ghep vo va ma hoa tieng AAC — VM 4 vCPU
+      # chay 3 job van con cho cho yt-dlp. Ve x264 (FFMPEG_HW=0) thi ha ve 2.
+      # App tren may S60 doi cu (E72) tu ma hoa truoc ban nhe moi trang video
+      # mo ra, nen hang doi day nhanh hon truoc.
+      - MAX_JOBS=3
       # Toc do x264 khi khong dung duoc GPU.
       - FFMPEG_PRESET=veryfast
       # Ma hoa bang iGPU Intel. Dat FFMPEG_HW=0 de luon dung x264.

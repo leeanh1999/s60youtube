@@ -411,7 +411,8 @@ public class S60Tube extends MIDlet
         final Page page = new Page(this, "Video");
         page.kind = "video";
         open(page);
-        work(page, "Đang lấy video… (vài giây)", new Job("/api/watch?v=" + id) {
+        // lite=1: may chu bat tay ma hoa ban nhe ngay, bam xem la gan nhu co san.
+        work(page, "Đang lấy video… (vài giây)", new Job("/api/watch?v=" + id + (Device.LITE ? "&lite=1" : "")) {
             void done(Vector rows) {
                 String[] meta = Api.first(rows, 'M');
                 String title = meta != null ? Api.field(meta, 1) : "Video";
@@ -421,14 +422,25 @@ public class S60Tube extends MIDlet
                 page.title = title;
                 page.add(Item.of(Item.INFO, title).sub(author).meta(views));
 
-                boolean first = true;
+                // May doi cu: nut chinh la ban may chu ma hoa lai cho vua may,
+                // cac muc 360p lui xuong duoi kem loi dan.
+                boolean lite = Device.LITE && hasProfile(rows, LITE_PROFILE);
+                if (lite) {
+                    page.add(Item.of(Item.BUTTON, "Xem bản nhẹ cho máy này").icon(Ui.ICON_PLAY)
+                            .sub("Máy chủ đã bắt đầu chuẩn bị, xong là phát luôn")
+                            .act("convert", id + "\t" + LITE_PROFILE + "\t" + title));
+                }
+                boolean first = !lite;
                 Vector profiles = new Vector();
                 for (int i = 0; i < rows.size(); i++) {
                     String[] row = (String[]) rows.elementAt(i);
                     if ("C".equals(row[0])) {
                         String height = Api.field(row, 1);
                         String label = "0".equals(height) || height.length() == 0 ? "Xem" : "Xem " + height + "p";
-                        addPlayButtons(page, label, Api.field(row, 2), title, first);
+                        Item inApp = addPlayButtons(page, label, Api.field(row, 2), title, first);
+                        if (lite) {
+                            inApp.sub("Có thể đen hình, giật trên máy này");
+                        }
                         first = false;
                     } else if ("A".equals(row[0])) {
                         String path = Api.field(row, 1);
@@ -439,7 +451,9 @@ public class S60Tube extends MIDlet
                         page.add(Item.of(Item.OPTION, "Nghe bằng trình duyệt").icon(Ui.ICON_BROWSER)
                                 .sub("Khi nghe trong app bị lỗi").act("play", "web\t" + path + "\t" + title));
                     } else if ("P".equals(row[0])) {
-                        profiles.addElement(row);
+                        if (!lite || !LITE_PROFILE.equals(Api.field(row, 1))) {
+                            profiles.addElement(row);
+                        }
                     } else if ("E".equals(row[0])) {
                         page.add(Item.of(Item.NOTE, Api.field(row, 1)).tone(Item.TONE_ERR));
                     }
@@ -464,6 +478,20 @@ public class S60Tube extends MIDlet
         });
     }
 
+    /** Muc ma hoa danh cho may S60 doi cu (xem /api/watch?lite=1 cua may chu). */
+    private static final String LITE_PROFILE = "s60v3";
+
+    /** May chu co muc chuyen ma nay khong (may chu cu chua co thi khong dua nut). */
+    private static boolean hasProfile(Vector rows, String profile) {
+        for (int i = 0; i < rows.size(); i++) {
+            String[] row = (String[]) rows.elementAt(i);
+            if ("P".equals(row[0]) && profile.equals(Api.field(row, 1))) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     private void showAbout(String title, String text) {
         Page page = new Page(this, title);
         page.add(Item.of(Item.INFO, title));
@@ -473,12 +501,16 @@ public class S60Tube extends MIDlet
 
     // ---------- phat ----------
 
-    /** Hai nut canh nhau: phat trong app (nut do neu la muc chinh) va mo trinh duyet. */
-    private static void addPlayButtons(Page page, String label, String path, String title, boolean primary) {
-        page.add(Item.of(primary ? Item.BUTTON : Item.OPTION, label + " trong app").icon(Ui.ICON_PLAY)
+    /**
+     * Hai nut canh nhau: phat trong app (nut do neu la muc chinh) va mo trinh
+     * duyet. Tra ve nut phat trong app.
+     */
+    private static Item addPlayButtons(Page page, String label, String path, String title, boolean primary) {
+        Item inApp = page.add(Item.of(primary ? Item.BUTTON : Item.OPTION, label + " trong app").icon(Ui.ICON_PLAY)
                 .act("play", "app\t" + path + "\t" + title));
         page.add(Item.of(Item.OPTION, label + " bằng trình duyệt").icon(Ui.ICON_BROWSER)
                 .sub("Khi phát trong app bị lỗi").act("play", "web\t" + path + "\t" + title));
+        return inApp;
     }
 
     private void play(boolean inApp, String path, String title) {
@@ -622,8 +654,15 @@ public class S60Tube extends MIDlet
                         if ("done".equals(state)) {
                             bar.progress = 100;
                             status.title = "Xong — chọn cách phát.";
-                            addPlayButtons(page, "Phát", Api.field(job, 4), title, true);
+                            String path = Api.field(job, 4);
+                            addPlayButtons(page, "Phát", path, title, true);
                             page.changed();
+                            // Ban nhe cho may doi cu: nguoi dung da bam "Xem", phat
+                            // luon neu van dang dung o trang cho. Quay lai la ve
+                            // trang nay, con nut de phat lai.
+                            if (LITE_PROFILE.equals(profile) && current() == page) {
+                                play(true, path, title);
+                            }
                             return;
                         }
                         status.title = "queued".equals(state)

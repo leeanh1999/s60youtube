@@ -12,6 +12,14 @@ final class Device {
 
     static final boolean BLACKBERRY = detect();
 
+    /**
+     * May S60 doi cu (S60 3rd, vd. E72 la 3.2): luong 360p cua YouTube phat ra
+     * den hinh, tieng giat — phai xem ban may chu ma hoa lai (muc s60v3).
+     * Tu S60 3rd FP2, microedition.platform co "sw_platform_version=X.Y"; may
+     * khong ghi thi coi nhu may moi, van con muc tao ban nhe de chon tay.
+     */
+    static final boolean LITE = detectLite();
+
     /** Thu lan luot: Wi-Fi, mang di dong truc tiep, roi mac dinh cua may. */
     static final String[] SUFFIXES = {";interface=wifi", ";deviceside=true", ""};
 
@@ -32,6 +40,19 @@ final class Device {
         } catch (Throwable e) {
             return false;
         }
+    }
+
+    private static boolean detectLite() {
+        String platform = System.getProperty("microedition.platform");
+        String tag = "sw_platform_version=";
+        int at = platform == null ? -1 : platform.indexOf(tag);
+        if (at < 0) {
+            return false;
+        }
+        at += tag.length();
+        // Chi can so dau: 3 la S60 3rd; 5 tro len la S60 5th, Symbian^3, Anna, Belle.
+        char major = at < platform.length() ? platform.charAt(at) : '0';
+        return major >= '1' && major < '5' && (at + 1 >= platform.length() || platform.charAt(at + 1) == '.');
     }
 
     // Ma phim mem: Nokia/Sony Ericsson -6/-7, Motorola -21/-22, Siemens 21/22,

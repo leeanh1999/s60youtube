@@ -1257,6 +1257,8 @@ async function startConvertJob(videoId, profileId, auth) {
   let copy = false;
   // Codec cua luong hinh se phai giai ma — de chon bo giai ma phan cung.
   let videoCodec = null;
+  // Luong hinh nguon se ma hoa lai — kich thuoc cua no de thu vua profile.box.
+  let source = null;
 
   if (profile.audioOnly) {
     const audio = ytdlp.pickAudioOnly(info.formats) ||
@@ -1265,7 +1267,9 @@ async function startConvertJob(videoId, profileId, auth) {
     sources.push(audio.url);
     copy = ytdlp.isBelleAudio(audio);
   } else {
-    const pair = ytdlp.pickForRemux(info.formats, profile.maxHeight);
+    // Muc 'encode' (vd. s60v3) phai ma hoa lai du nguon da la H.264: chi ghep vo
+    // thi giu nguyen do phan giai va profile ma may cu khong giai ma kip.
+    const pair = profile.encode ? null : ytdlp.pickForRemux(info.formats, profile.maxHeight);
     if (pair) {
       sources.push(pair.video.url, pair.audio.url);
       copy = true;
@@ -1274,12 +1278,14 @@ async function startConvertJob(videoId, profileId, auth) {
       if (progressive) {
         sources.push(progressive.url);
         videoCodec = progressive.vcodec;
+        source = progressive;
       } else {
         const video = ytdlp.pickVideoOnly(info.formats, profile.maxHeight);
         const audio = ytdlp.pickAudioOnly(info.formats);
         if (!video || !audio) throw new Error('Không tìm thấy luồng hình/tiếng phù hợp.');
         sources.push(video.url, audio.url);
         videoCodec = video.vcodec;
+        source = video;
       }
     }
   }
@@ -1291,6 +1297,8 @@ async function startConvertJob(videoId, profileId, auth) {
     duration: info.duration,
     copy,
     videoCodec,
+    srcWidth: source?.width || 0,
+    srcHeight: source?.height || 0,
   });
   return { info, job };
 }
@@ -1691,7 +1699,14 @@ app.get('/api/search', async (req, res) => {
  *                         la yt-dlp chua xong, may chu tu chon luc phat)
  *   A duong-dan          nghe chi tieng: luong tieng cua YouTube, chuyen tiep nguyen ban
  *   P profileId label    tao ban chuyen ma
+ *
+ * App chay tren may S60 doi cu (E72...) gui them lite=1: luong gop san 360p qua
+ * nang voi may do, nen may chu bat tay ma hoa ban LITE_PROFILE ngay luc mo
+ * trang. Bam xem thi thuong da xong (iGPU ma hoa nhanh) hoac chi con cho it.
  */
+const LITE_PROFILE = 's60v3';
+const LITE_MAX_QUEUE = 4;
+
 app.get('/api/watch', async (req, res) => {
   const videoId = parseVideoId(req.query.v);
   if (!videoId) {
@@ -1704,6 +1719,20 @@ app.get('/api/watch', async (req, res) => {
   // thi may chu tu chon ban gop san, va yt-dlp chay tiep vao bo nho dem.
   const pending = ytdlp.getInfo(videoId, req.auth);
   pending.catch((err) => console.warn(`[api/watch ${videoId}] ${err?.message || err}`));
+  if (
+    req.query.lite === '1' &&
+    media.isAvailable() &&
+    media.PROFILES[LITE_PROFILE] &&
+    // Luot qua nhieu trang lien thi thoi ma hoa truoc, khoi don hang. Video
+    // nguoi dung bam xem van duoc dua len dau hang (xem /api/convert).
+    media.queueLength() < LITE_MAX_QUEUE
+  ) {
+    // Khong cho: job xep hang chung voi moi job khac (MAX_JOBS), app hoi tien do
+    // qua /api/convert. Mo lai trang thi startConvertJob tra ve job dang co.
+    pending
+      .then(() => startConvertJob(videoId, LITE_PROFILE, req.auth))
+      .catch((err) => console.warn(`[lite ${videoId}] ${err?.message || err}`));
+  }
   const [infoResult, relatedResult] = await Promise.allSettled([
     waitBriefly(pending, config.WATCH_WAIT_MS),
     innertube.related(videoId),
@@ -1818,6 +1847,8 @@ app.get('/api/convert', async (req, res) => {
   }
   try {
     const { job } = await startConvertJob(videoId, profileId, req.auth);
+    // App dang cho chinh video nay (hoi lai moi 3 giay).
+    if (job.status === 'queued') media.prioritize(job);
     const key = req.streamKey ? `?k=${encodeURIComponent(req.streamKey)}` : '';
     const lines = [
       apiLine(
